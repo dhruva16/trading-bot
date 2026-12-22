@@ -4,7 +4,7 @@ It answers one question: is the formula's verdict right, or is the stock cheap (
 can't see? It returns a fair-value range and the look-into-it price the phone alerts should use. It never sees the
 investor's holdings. Reviews are cached for 30 days.
 
-Run: python review.py                 top 100 scores + the watchlist, with Sonnet
+Run: python review.py                 top 100 scores + the symbols in cache/value/watchlist.json, with Sonnet
      python review.py MU EIX          just these
 Writes cache/value/reviews.json and results/value/REVIEW.md.
 """
@@ -27,8 +27,7 @@ OUT = ROOT / "results" / "value"
 MODEL = "sonnet"   # the first run (23 Dec 2026) used Opus; monthly reruns use Sonnet
 MAX_AGE_DAYS = 30
 TOP_N = 100
-WATCHLIST = ["NVDA", "MSFT", "GOOGL", "PLTR", "RTX", "VRTX", "REGN", "LLY", "CRWD", "PANW", "FTNT", "V", "ORLY",
-             "WM", "XEL", "BLK", "AVGO", "AMZN"]
+WATCH_FILE = DIR / "watchlist.json"   # your own list of symbols, kept on this Mac (cache/ is not in Git)
 NUM = {"type": "number"}
 
 SCHEMA = obj(
@@ -128,7 +127,8 @@ def pick(rows, only=None):
         return [r for r in rows if r["symbol"] in only]
     scored = sorted([r for r in rows if r["score"] is not None], key=lambda r: -r["score"])
     chosen = {r["symbol"]: r for r in scored[:TOP_N]}
-    chosen.update({r["symbol"]: r for r in rows if r["symbol"] in WATCHLIST})
+    watch = set(json.loads(WATCH_FILE.read_text())) if WATCH_FILE.exists() else set()
+    chosen.update({r["symbol"]: r for r in rows if r["symbol"] in watch})
     return list(chosen.values())
 
 
