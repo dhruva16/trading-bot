@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0d0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Stock Dashboard</title>
+<script src="/static/lightweight-charts-4.2.0.js"></script>
+<script src="/static/metrics.js"></script>
+<script src="/static/popular.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0c0d0f; --panel: #131417; --panel-2: #1a1c20; --hover: #1f2125; --line: #24262b; --line-2: #31343a;
+    --text: #e4e5e7; --text-2: #b6b9bf; --muted: #8a8e96;
+    --up: #26a96c; --down: #e5484d; --warn: #d4a72c; --accent: #4b84f0; --accent-2: #6b9bf5;
+    --radius: 8px; --r-sm: 6px;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums; }
+  ::selection { background: rgba(75,132,240,.35); color: #fff; }
+  * { scrollbar-width: thin; scrollbar-color: #2c2f35 transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #2c2f35; border-radius: 10px; border: 2px solid var(--bg); }
+  a { color: var(--accent-2); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 0 24px 64px; }
+  .ic { display: inline-block; vertical-align: -1px; }
+
+  header { position: sticky; top: 0; z-index: 30; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    margin: 0 -24px 24px; padding: 12px 24px; background: rgba(12,13,15,.94); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 14px; margin: 0 8px 0 0; font-weight: 650; letter-spacing: -.005em; }
+  header h1 .brand { color: var(--text); } header h1 .brand:hover { text-decoration: none; }
+  header form { display: flex; gap: 8px; flex: 1; min-width: 240px; max-width: 560px; position: relative; }
+  input, select { background: var(--panel); border: 1px solid var(--line-2); color: var(--text); border-radius: var(--r-sm);
+    font: inherit; }
+  input { flex: 1; height: 36px; padding: 0 12px; font-size: 14px; }
+  input::placeholder { color: #82868e; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(75,132,240,.2); }
+  select { height: 32px; padding: 0 8px; font-size: 13px; }
+  button { background: #2e66d6; color: #fff; border: 0; border-radius: var(--r-sm); height: 36px; padding: 0 14px;
+    font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; transition: background .15s; }
+  button:hover { background: #2858bd; }
+  button:disabled { opacity: .5; cursor: default; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; }
+  header .chips:empty { display: none; }
+  .chip { background: transparent; border: 1px solid var(--line-2); color: var(--text-2); padding: 2px 8px;
+    border-radius: var(--r-sm); font-size: 12px; cursor: pointer; }
+  .chip:hover { color: var(--text); background: var(--hover); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .grid { display: grid; gap: 12px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .g4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  h2 { font-size: 14px; color: var(--text); margin: 0 0 12px; font-weight: 600; letter-spacing: -.005em; }
+  h3 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+
+  .hero { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px; }
+  .hero .name { font-size: 22px; font-weight: 650; letter-spacing: -.015em; margin: 0; }
+  .hero .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .hero .price { font-size: 30px; font-weight: 600; letter-spacing: -.02em; text-align: right; line-height: 1.15; }
+  .hero .chg { font-size: 14px; text-align: right; font-weight: 500; }
+  .oneliner { font-size: 15px; line-height: 1.55; color: var(--text-2); margin: 4px 0 16px; max-width: 72ch; }
+  .live { color: var(--up); } .live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--up); margin-right: 6px; vertical-align: 1px; }
+
+  .periods { display: flex; gap: 2px; margin-bottom: 8px; }
+  .periods button { background: transparent; color: var(--muted); height: 28px; padding: 0 10px; font-weight: 500; font-size: 12px; }
+  .periods button:hover { color: var(--text); background: var(--hover); }
+  .periods button.on { background: var(--panel-2); color: var(--text); }
+  #chart { height: 320px; }
+
+  .badge { padding: 12px 14px; background: var(--panel-2); border-radius: var(--r-sm); }
+  .badge .k { font-size: 12px; color: var(--muted); }
+  .badge .v { font-size: 18px; font-weight: 600; margin: 2px 0 2px; letter-spacing: -.01em; }
+  .badge .r { font-size: 12px; color: var(--muted); }
+  .good { color: var(--up); } .bad { color: var(--down); } .meh { color: var(--warn); }
+
+  ul.clean { margin: 0; padding-left: 18px; }
+  ul.clean li { margin: 6px 0; }
+  .factor { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: start; }
+  .factor:first-of-type { border-top: 0; padding-top: 0; }
+  .arrow { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; margin-top: 1px; }
+  .arrow.up { background: rgba(38,169,108,.14); color: var(--up); } .arrow.down { background: rgba(229,72,77,.14); color: var(--down); }
+  .arrow.either, .arrow.mixed { background: rgba(212,167,44,.14); color: var(--warn); }
+  .when { font-size: 12px; color: var(--muted); }
+
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-top: 8px; }
+  details details { background: transparent; }
+  summary { padding: 12px 18px; cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+  summary:hover { background: var(--hover); border-radius: var(--radius); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+    transform: rotate(45deg); margin: -3px 2px 0 12px; flex: none; transition: transform .15s; }
+  details[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
+  details > .body { padding: 2px 18px 16px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 8px 10px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+  td:first-child, th:first-child { padding-left: 0; } td:last-child, th:last-child { padding-right: 0; }
+  th.num { text-align: right; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; padding-top: 0; white-space: nowrap; }
+  tbody tr:hover td { background: rgba(255,255,255,.018); }
+  td.num { text-align: right; }
+  .kv td:first-child { color: var(--muted); }
+  .tbl-scroll { overflow-x: auto; }
+
+  .news-item { padding: 10px 0; border-top: 1px solid var(--line); }
+  .news-item:first-child { border-top: 0; }
+  .range { position: relative; height: 4px; background: var(--line-2); border-radius: 99px; margin: 28px 0 32px; }
+  .range .fill { display: none; }
+  .range .pin { position: absolute; top: -6px; width: 2px; height: 16px; border-radius: 1px; transform: translateX(-50%); }
+  .range .pin span { position: absolute; top: -19px; left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; }
+  .range .pin[style*="left:0%"] span { left: 0; transform: none; } .range .pin[style*="left:100%"] span { left: auto; right: 0; transform: none; }
+  .range .pin.bottom span { top: 20px; }
+  .notice { border: 1px solid rgba(212,167,44,.3); background: rgba(212,167,44,.07); padding: 10px 14px; border-radius: var(--r-sm); font-size: 13px; }
+  .skeleton { color: var(--muted); padding: 40px 0; text-align: center; }
+  .spinner { display: inline-block; width: 12px; height: 12px; border: 1.5px solid var(--line-2); border-top-color: var(--text-2);
+    border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .section { margin-top: 12px; }
+  .tip { border-bottom: 1px dotted #5a5e66; cursor: help; }
+  td.num .tip { border-bottom-style: dashed; }
+  .tone-good { color: var(--up); } .tone-ok { color: var(--warn); } .tone-bad { color: var(--down); }
+  .tone-muted { color: var(--muted); } .tone-meh { color: var(--warn); }
+  #tt { position: fixed; z-index: 50; max-width: 320px; background: #1c1e22; border: 1px solid var(--line-2); border-radius: var(--radius);
+    padding: 10px 12px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 8px 24px rgba(0,0,0,.5); display: none; color: var(--text-2); }
+  #tt .h { font-weight: 600; font-size: 13px; margin-bottom: 4px; color: var(--text); }
+  #tt .v { font-weight: 600; margin: 6px 0 2px; color: var(--text); }
+  #tt .g { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); color: var(--muted); }
+  #tt .g b { color: var(--text); font-weight: 600; }
+  .tally { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: auto; margin-right: 4px; white-space: nowrap; }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin: 0 4px 1px 10px; }
+  #sugg { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 40; background: #17181b; border: 1px solid var(--line-2);
+    border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,.55); overflow: hidden; display: none; max-height: 70vh; overflow-y: auto; }
+  .opt { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer; border-top: 1px solid var(--line); }
+  .opt:first-child { border-top: 0; }
+  .opt.on, .opt:hover { background: var(--hover); }
+  .opt .s { font-weight: 600; } .opt .n { color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt .t { font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 6px; white-space: nowrap; }
+  .opt .t.risky { color: var(--warn); border-color: rgba(212,167,44,.4); }
+  .opt mark { background: none; color: var(--accent-2); }
+  .sugg-note { padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+  .dym { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .ai h3 { margin-top: 18px; }
+  .ai-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ai-loading { display: block; }
+  .bottom-line { border: 1px solid rgba(75,132,240,.28); background: rgba(75,132,240,.07); padding: 12px 14px; border-radius: var(--r-sm); }
+  .bottom-line .k { font-size: 12px; color: var(--accent-2); margin-bottom: 4px; font-weight: 600; }
+  #deep > .card:not(.deep-intro), #review > .card:not(.deep-intro) { display: block; }
+  .fold > .card > .ai-head { cursor: pointer; user-select: none; }
+  .fold > .card > .ai-head h2::before { content: ""; display: inline-block; width: 6px; height: 6px; border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); margin: 0 12px 3px 1px; transition: transform .15s; }
+  .fold.folded > .card > .ai-head h2::before { transform: rotate(-45deg); margin-bottom: 1px; }
+  .fold.folded > .card > :not(.ai-head):not(.verdict):not(.oneliner) { display: none; }
+  .fold.folded > .card > .verdict, .fold.folded > .card > .oneliner { margin-bottom: 0 !important; }
+  .navbtn { color: var(--text); border: 1px solid var(--line-2); background: transparent; height: 32px; padding: 0 12px; border-radius: var(--r-sm);
+    font-size: 13px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; }
+  .navbtn:hover { background: var(--hover); text-decoration: none; }
+  header .navbtn { border-color: transparent; color: var(--text-2); } header .navbtn:hover { color: var(--text); }
+  .owned { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
+  .owned b { color: var(--text); font-weight: 600; }
+  .wbar { width: 56px; height: 4px; background: var(--line-2); border-radius: 2px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+  .wbar span { display: block; height: 100%; background: var(--text-2); }
+  .alert { padding: 8px 0; border-bottom: 1px solid var(--line); } .alert:last-of-type { border-bottom: 0; }
+  .deep-intro { display: flex; gap: 16px; align-items: center; justify-content: space-between; }
+  .toolbar .ai-head select { min-width: 220px; }
+  @media (max-width: 640px) { .deep-intro { flex-direction: column; align-items: stretch; } }
+  .verdict { text-align: left; padding: 14px 16px; margin-top: 12px; border-radius: var(--r-sm); background: var(--panel-2); }
+  .verdict .call { font-size: 22px; font-weight: 650; letter-spacing: -.01em; margin-bottom: 2px; }
+  .broker { display: flex; flex-direction: column; }
+  .q { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
+  .q select, .q input { height: 36px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 0 10px; font-size: 14px; }
+  .step { font-size: 13px; margin: 4px 0; } .step.pending { color: var(--muted); }
+  .spinner.sm { width: 11px; height: 11px; }
+  .srcline { font-size: 12px; margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .srctag { font-size: 11px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 6px; }
+  .srctag.good { color: var(--up); border-color: rgba(38,169,108,.4); } .srctag.weak { color: var(--warn); border-color: rgba(212,167,44,.4); }
+  .disc-top { display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
+  .check { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); height: 36px; cursor: pointer; }
+  input[type=checkbox] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .ind-head { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; padding: 0 0 6px; }
+  .ind-head > span { display: flex; justify-content: space-between; }
+  .ind-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  .ind { display: grid; grid-template-columns: 15px 1fr 150px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+  .ind:hover .nm { color: var(--text); } .ind .nm { color: var(--text-2); }
+  .ind .lk { display: grid; grid-template-columns: 1fr 36px; gap: 8px; align-items: center; text-align: right; }
+  .ind .bar { height: 4px; background: var(--line-2); border-radius: 2px; overflow: hidden; }
+  .ind .bar span { display: block; height: 100%; background: currentColor; }
+  .disc-actions { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
+  .disc-actions .navbtn { height: 36px; }
+  .seg { display: flex; gap: 2px; height: 10px; margin: 4px 0 16px; }
+  .seg span { border-radius: 2px; min-width: 4px; }
+  .pie-sym { display: flex; gap: 10px; align-items: flex-start; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; margin-top: 4px; flex: none; }
+  @media (max-width: 760px) { .ind-head { grid-template-columns: 1fr; } .ind-head > span + span { display: none; } .ind-grid { grid-template-columns: 1fr; } .ind { grid-template-columns: 15px 1fr 120px; } }
+  footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  @media (max-width: 600px) {
+    .wrap { padding: 0 14px 48px; } header { margin: 0 -14px 18px; padding: 10px 14px; }
+    .hero .price, .hero .chg { text-align: left; }
+    .hero .name { font-size: 20px; } .hero .price { font-size: 26px; }
+    #chart { height: 240px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><a href="#" class="brand">Stock Dashboard</a></h1>
+    <a href="#PORTFOLIO" id="pfLink" class="navbtn">Portfolio</a>
+    <a href="#DISCOVER" id="discLink" class="navbtn">New stocks</a>
+    <form id="f"><input id="q" aria-label="Search ticker or company" placeholder="Search ticker or company" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button>Look up</button><div id="sugg"></div></form>
+    <div class="chips" id="recent"></div>
+  </header>
+  <main id="out"><div class="skeleton">Type a ticker to get started.</div></main>
+  <footer>Yahoo Finance (delayed ~15 min) and SEC EDGAR. Underlined labels explain themselves on hover. AI calls are opinion, not financial advice.</footer>
+</div>
+
+<script>
+const svg = d => `<svg class="ic" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const IC = { check: svg('<path d="M3.5 8.5l3 3 6-7"/>'), x: svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>'), alert: svg('<path d="M8 3.5v5M8 11.8v.2"/>'), info: svg('<path d="M8 7.5v4.5M8 4.2v.2"/>'), dot: svg('<circle cx="8" cy="8" r="3.5"/>') };
+const PCT_FRACTION = new Set(["revenueGrowth","earningsGrowth","earningsQuarterlyGrowth","grossMargins","operatingMargins",
+  "profitMargins","returnOnEquity","returnOnAssets","payoutRatio","trailingAnnualDividendYield","yield",
+  "heldPercentInsiders","heldPercentInstitutions","shortPercentOfFloat","threeYearAverageReturn","fiveYearAverageReturn"]);
+const PCT_ALREADY = new Set(["dividendYield","fiveYearAvgDividendYield","ytdReturn","netExpenseRatio","regularMarketChangePercent"]);
+const MONEY_BIG = new Set(["Revenue High","Revenue Low","Revenue Average","marketCap","enterpriseValue","totalRevenue","freeCashflow","operatingCashflow","totalCash","totalDebt","totalAssets"]);
+const COUNT_BIG = new Set(["volume","averageVolume","sharesOutstanding","floatShares","fullTimeEmployees"]);
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const big = n => { const a = Math.abs(n); return a >= 1e12 ? (n/1e12).toFixed(2)+"T" : a >= 1e9 ? (n/1e9).toFixed(2)+"B" : a >= 1e6 ? (n/1e6).toFixed(1)+"M" : a >= 1e3 ? (n/1e3).toFixed(1)+"K" : String(n); };
+const money = (n, cur="USD") => n == null ? "—" : new Intl.NumberFormat("en-US", {style:"currency", currency: cur, maximumFractionDigits: 2}).format(n);
+const pct = (n, signed) => n == null ? "—" : (signed && n > 0 ? "+" : "") + n.toFixed(2) + "%";
+const cls = n => n == null ? "" : n >= 0 ? "up" : "down";
+const ago = iso => { if (!iso) return ""; const d = (Date.now() - new Date(iso)) / 36e5; return d < 1 ? "just now" : d < 24 ? Math.round(d)+"h ago" : Math.round(d/24)+"d ago"; };
+function fmt(k, v, cur) {
+  if (v == null) return "—";
+  if (typeof v !== "number") return esc(v);
+  if (PCT_FRACTION.has(k)) return pct(v * 100);
+  if (PCT_ALREADY.has(k)) return pct(v);
+  if (MONEY_BIG.has(k)) return (cur === "USD" ? "$" : "") + big(v);
+  if (COUNT_BIG.has(k)) return big(v);
+  if (k.endsWith("_pct")) return pct(v);
+  if (k.startsWith("priceTo") || k === "debtToEquity") return v.toFixed(2);
+  if (/Price|price|High|Low|Average|Eps|Rate|open|Close|navPrice|allTimeHigh|sma/.test(k)) return money(v, cur);
+  return v.toLocaleString("en-US", {maximumFractionDigits: 2});
+}
+// ---------- tooltips ----------
+let TIPS = [];
+const tip = html => { TIPS.push(html); return `data-tip="${TIPS.length - 1}" tabindex="0"`; };  // focusable, so the keyboard can open it too
+const SCORE_TIP = `<div class="h">Scores out of 10</div><div>Business: how strong and durable it is. Price: today's price versus what it's worth. Risk fit: whether you could live with a bad year at this size.</div><div class="g">The verdict is worked out from these scores with fixed rules, so the same scores always give the same call.</div>`;
+const scoreLine = sc => sc ? `<div class="small muted" style="margin:0 0 8px"><span class="tip" ${tip(SCORE_TIP)}>Business ${esc(sc.business)} · Price ${esc(sc.price)} · Risk fit ${esc(sc.risk_fit)}</span>${sc.dealbreaker ? ` <div class="bad">Dealbreaker: ${esc(sc.dealbreaker_reason)}</div>` : ""}</div>` : "";
+const TONE_WORD = { good: "Looks good", ok: "Okay / worth watching", bad: "A concern", info: "For context" };
+const prettyKey = k => k.includes(" ") ? k : k.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+let F = {};  // every number for the current ticker, used by the judges
+
+function judge(k, v) {
+  const m = METRICS[k];
+  if (!m || v == null) return null;
+  const norm = typeof v === "number" && PCT_FRACTION.has(k) ? v * 100 : v;
+  try { const [tone, text] = m.j(norm, F); return { tone, text }; } catch { return null; }
+}
+function label(k) {
+  const m = METRICS[k];
+  if (!m) return esc(prettyKey(k));
+  return `<span class="tip" ${tip(`<div class="h">${esc(m.n)}</div><div>${esc(m.d)}</div>${m.g ? `<div class="g"><b>What's good / bad:</b> ${esc(m.g)}</div>` : ""}`)}>${esc(m.n)}</span>`;
+}
+function value(k, v, cur, shown) {
+  shown = shown ?? fmt(k, v, cur);
+  const m = METRICS[k], jd = judge(k, v);
+  if (!m || !jd) return shown;
+  const tone = jd.tone === "info" ? "" : `tone-${jd.tone}`;
+  const html = `<div class="h">${esc(m.n)}: ${shown}</div>
+    <div class="v ${tone}">${jd.tone === "info" ? "ℹ︎" : "●"} ${TONE_WORD[jd.tone]}</div>
+    ${jd.text ? `<div>${esc(jd.text)}</div>` : ""}
+    ${m.g ? `<div class="g"><b>What's good / bad:</b> ${esc(m.g)}</div>` : `<div class="g">${esc(m.d)}</div>`}`;
+  return `<span class="tip ${tone}" data-tone="${jd.tone}" ${tip(html)}>${shown}</span>`;
+}
+function kvTable(obj, cur, skip = []) {
+  const rows = Object.entries(obj || {}).filter(([k]) => !skip.includes(k));
+  if (!rows.length) return `<p class="muted small">No data.</p>`;
+  return `<table class="kv">${rows.map(([k, v]) => `<tr><td>${label(k)}</td><td class="num">${value(k, v, cur)}</td></tr>`).join("")}</table>`;
+}
+const head = h => HEADS[h] ? `<span class="tip" ${tip(`<div class="h">${esc(h)}</div><div>${esc(HEADS[h])}</div>`)}>${esc(h)}</span>` : esc(h);
+const NUMCOL = new Set(["Share", "Value", "Gain / loss", "Today", "Paid → now", "Shares", "Owned directly", "Inside your ETFs", "Share of portfolio", "Price", "Limit", "Stop", "Link", "Upside", "Score"]);
+function table(rows, cols) {
+  if (!rows || !rows.length) return `<p class="muted small">Nothing recent.</p>`;
+  const n = c => NUMCOL.has(c[1]) ? ` class="num"` : "";
+  return `<div class="tbl-scroll"><table><tr>${cols.map(c => `<th${n(c)}>${head(c[1])}</th>`).join("")}</tr>${
+    rows.map(r => `<tr>${cols.map(c => `<td${n(c)}>${c[2] ? c[2](r[c[0]], r) : esc(r[c[0]])}</td>`).join("")}</tr>`).join("")}</table></div>`;
+}
+
+const tt = document.createElement("div"); tt.id = "tt"; document.body.appendChild(tt);
+let ttFor = null;
+function showTip(el) {
+  ttFor = el; tt.innerHTML = TIPS[el.dataset.tip]; tt.style.display = "block";
+  const r = el.getBoundingClientRect(), w = tt.offsetWidth, h = tt.offsetHeight;
+  let x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+  let y = r.bottom + 8; if (y + h > innerHeight - 8) y = r.top - h - 8;
+  tt.style.left = x + "px"; tt.style.top = Math.max(8, y) + "px";
+}
+const hideTip = () => { tt.style.display = "none"; ttFor = null; };
+document.addEventListener("pointerover", e => { if (e.pointerType !== "mouse") return; const el = e.target.closest("[data-tip]"); if (el) showTip(el); });
+document.addEventListener("pointerout", e => { if (e.pointerType === "mouse" && e.target.closest("[data-tip]")) hideTip(); });
+let lastPointer = "mouse";
+document.addEventListener("pointerdown", e => { lastPointer = e.pointerType; });
+document.addEventListener("click", e => {  // tap to open/close on phones; click keeps it open with a mouse
+  const el = e.target.closest("[data-tip]");
+  if (!el) return hideTip();
+  e.preventDefault();
+  if (lastPointer !== "mouse" && el === ttFor) hideTip(); else showTip(el);
+});
+addEventListener("scroll", hideTip, { passive: true });
+document.addEventListener("focusin", e => { const el = e.target.closest("[data-tip]"); if (el) showTip(el); });
+document.addEventListener("focusout", e => { if (e.target.closest("[data-tip]")) hideTip(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
+
+// ---------- recent searches ----------
+const DEFAULTS = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "VOO", "QQQ"];
+function recent(add) {
+  let r = JSON.parse(localStorage.getItem("recent") || "[]");
+  if (add) { r = [add, ...r.filter(x => x !== add)].slice(0, 8); localStorage.setItem("recent", JSON.stringify(r)); }
+  const list = r.length ? r : DEFAULTS;
+  $("#recent").innerHTML = list.map(s => `<span class="chip" data-s="${esc(s)}">${esc(s)}</span>`).join("");
+}
+$("#recent").onclick = e => { if (e.target.dataset.s) go(e.target.dataset.s); };
+$("#out").addEventListener("click", e => { const c = e.target.closest(".dym .chip"); if (c) go(c.dataset.s); });
+// ---------- search-as-you-type ----------
+let opts = [], sel = -1, searchSeq = 0, searchTimer;
+const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+function localMatches(q) {
+  const n = norm(q); if (!n) return [];
+  const scored = [];
+  for (const p of POPULAR) {
+    const sym = norm(p.symbol), name = norm(p.name);
+    const score = sym === n ? 0 : sym.startsWith(n) ? 1 : name.startsWith(n) ? 2 : p.name.toLowerCase().split(/[\s(]+/).some(w => norm(w).startsWith(n)) ? 3 : -1;
+    if (score >= 0) scored.push([score, p]);
+  }
+  return scored.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+function highlight(text, q) {
+  const t = text.toLowerCase(), ql = q.toLowerCase();
+  let i = t.startsWith(ql) ? 0 : t.indexOf(" " + ql); i = i > 0 ? i + 1 : i;
+  if (i < 0) i = t.indexOf(ql);
+  return i < 0 || !q ? esc(text) : esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
+}
+function drawOpts(q, loading) {
+  const box = $("#sugg");
+  if (!q) { box.style.display = "none"; return; }
+  box.innerHTML = opts.map((o, i) => `<div class="opt ${i === sel ? "on" : ""}" data-i="${i}">
+      <span class="s">${highlight(o.symbol, q)}</span><span class="n">${highlight(o.name, q)}</span>
+      <span class="t ${o.risky ? "risky" : ""}">${o.risky ? "Leveraged ETF" : o.type}</span></div>`).join("")
+    + (loading ? `<div class="sugg-note"><span class="spinner"></span>Searching…</div>`
+       : !opts.length ? `<div class="sugg-note">No matches. Check the spelling or try the company name.</div>` : "");
+  box.style.display = "block";
+}
+function merge(a, b) { const seen = new Set(a.map(x => x.symbol)); return [...a, ...b.filter(x => !seen.has(x.symbol))].slice(0, 10); }
+$("#q").addEventListener("input", () => {
+  const q = $("#q").value.trim(); sel = -1;
+  opts = localMatches(q).slice(0, 6); drawOpts(q, !!q);
+  clearTimeout(searchTimer);
+  if (!q) return;
+  const seq = ++searchSeq;
+  searchTimer = setTimeout(async () => {
+    const live = await fetch(`/api/search?q=${encodeURIComponent(q)}`).then(r => r.json()).catch(() => []);
+    if (seq !== searchSeq) return;  // a newer keystroke won
+    // live results first when the typed text isn't a close match for anything popular (likely a typo)
+    const local = localMatches(q);
+    opts = local.length && norm(local[0].symbol).startsWith(norm(q)) || local.length && norm(local[0].name).startsWith(norm(q)) ? merge(local.slice(0, 6), live) : merge(live, local);
+    drawOpts(q, false);
+  }, 220);
+});
+$("#q").addEventListener("keydown", e => {
+  if ($("#sugg").style.display !== "block" || !opts.length) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); sel = (sel + 1) % opts.length; drawOpts($("#q").value.trim()); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); sel = (sel - 1 + opts.length) % opts.length; drawOpts($("#q").value.trim()); }
+  else if (e.key === "Escape") { $("#sugg").style.display = "none"; }
+});
+$("#q").addEventListener("focus", () => { if ($("#q").value.trim() && opts.length) drawOpts($("#q").value.trim()); });
+$("#sugg").addEventListener("pointerdown", e => {  // pointerdown so it fires before the input loses focus
+  const el = e.target.closest(".opt"); if (!el) return;
+  e.preventDefault(); pick(opts[+el.dataset.i]);
+});
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#f")) $("#sugg").style.display = "none"; });
+function pick(o) { $("#sugg").style.display = "none"; $("#q").blur(); searchSeq++; go(o.symbol); }
+$("#f").onsubmit = async e => {
+  e.preventDefault();
+  const q = $("#q").value.trim(); if (!q) return;
+  if (sel >= 0 && opts[sel]) return pick(opts[sel]);
+  const exact = opts.find(o => o.symbol.toUpperCase() === q.toUpperCase());
+  if (exact) return pick(exact);
+  if (opts.length) return pick(opts[0]);          // autocorrect: best match for what was typed
+  searchSeq++;
+  const live = await fetch(`/api/search?q=${encodeURIComponent(q)}`).then(r => r.json()).catch(() => []);
+  const hit = live.find(o => o.symbol.toUpperCase() === q.toUpperCase()) || live[0];
+  hit ? pick(hit) : ($("#sugg").style.display = "none", go(q.toUpperCase()));
+};
+window.onpopstate = () => { const s = location.hash.slice(1); if (s) go(s, true); };
+
+// ---------- main ----------
+let chart, series, current;
+async function go(sym, fromHistory) {
+  if (sym.toUpperCase() === "PORTFOLIO") return showPortfolio(fromHistory);
+  if (sym.toUpperCase() === "DISCOVER") return showNew(fromHistory);
+  current = sym; $("#q").value = sym; opts = [];
+  if (!fromHistory) history.pushState(null, "", "#" + sym);
+  $("#out").innerHTML = `<div class="skeleton"><span class="spinner"></span>Gathering data on ${esc(sym)}…</div>`;
+  const r = await fetch(`/api/stock/${encodeURIComponent(sym)}`);
+  if (current !== sym) return;
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    $("#out").innerHTML = `<div class="card notice">${esc(e.detail || "Something went wrong.")}<div id="dym"></div></div>`;
+    const alts = await fetch(`/api/search?q=${encodeURIComponent(sym)}`).then(r => r.json()).catch(() => []);
+    if (current === sym && alts.length) $("#dym").innerHTML = `<div style="margin-top:8px">Did you mean:</div><div class="dym">${
+      alts.slice(0, 6).map(a => `<span class="chip" data-s="${esc(a.symbol)}"><b>${esc(a.symbol)}</b> · ${esc(a.name)}</span>`).join("")}</div>`;
+    return;
+  }
+  const d = await r.json();
+  recent(sym);
+  render(d);
+  applyFolds();
+  loadChart(sym, "1y");
+  loadAI(sym);
+  loadDeep(sym);
+  loadOwned(sym);
+}
+
+function render(d) {
+  const o = d.overview || {}, p = d.price || {}, t = d.technicals || {}, cur = o.currency || "USD";
+  const price = p.currentPrice ?? p.regularMarketPrice, chg = p.regularMarketChangePercent;
+  const a = d.analysts || {}, ad = d.analyst_detail || {}, pt = ad.price_targets || {};
+  const cal = d.calendar || {};
+  const earnings = (cal["Earnings Date"] || [])[0];
+  TIPS = []; hideTip();
+  const fxNote = d.currency_note ? `<p class="notice small" style="margin-top:0">${esc(d.currency_note)}</p>` : "";
+  F = Object.assign({}, ...["price","valuation","financials","dividends","fund","ownership","analysts","technicals","overview","calendar"].map(k => d[k] || {}));
+  for (const k of PCT_FRACTION) if (typeof F[k] === "number") F[k] *= 100;
+  F.price = price; F.isFund = d.is_fund; F.targetCheck = ad.target_check; F.dayChg = chg;
+
+  $("#out").innerHTML = `
+  <div class="hero">
+    <div><p class="name">${esc(o.longName || d.symbol)}</p>
+      <div class="meta">${esc(d.symbol)} · ${esc(o.exchange || "")} · ${esc(d.is_fund ? (o.category || "Fund") : [o.sector, o.industry].filter(Boolean).join(" · "))}</div></div>
+    <div><div class="price">${money(price, cur)}</div>
+      <div class="chg ${cls(chg)}">${pct(chg, true)} today</div></div>
+  </div>
+
+  <div id="owned"></div>
+
+  <div class="card section">
+    <div class="periods" id="periods">${["1d","5d","1mo","6mo","1y","5y","max"].map(x => `<button data-p="${x}" class="${x==="1y"?"on":""}">${x.toUpperCase()}</button>`).join("")}</div>
+    <div id="chart"></div>
+  </div>
+
+  <div class="grid g4 section">
+    <div id="perfStat">${stat("1 year", value("return_1y_pct", t.return_1y_pct, cur, pct(t.return_1y_pct, true)), t.sp500_return_1y_pct != null ? `S&P 500: ${pct(t.sp500_return_1y_pct, true)}` : "")}</div>
+    ${stat("Trend", value("trend", t.trend, cur, ({uptrend:"Uptrend",downtrend:"Downtrend",mixed:"Mixed"})[t.trend] || "—"), "Price vs 50 & 200-day averages")}
+    ${d.is_fund
+      ? stat("Expense ratio", value("netExpenseRatio", d.fund?.netExpenseRatio, cur), "Yearly fee")
+      : stat("Analysts", value("recommendationMean", a.recommendationMean, cur, a.recommendationKey ? a.recommendationKey.replace("_"," ").toUpperCase() : "—"), a.numberOfAnalystOpinions ? `${a.numberOfAnalystOpinions} analysts · median target ${money(a.targetMedianPrice, cur)}${ad.target_check ? ` · ${ad.target_check.level.toLowerCase()} believability` : ""}` : "")}
+    ${earnings ? stat("Next earnings", value("Earnings Date", earnings, cur, new Date(earnings).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})), "Results day: expect bigger moves")
+               : stat("Volatility", value("volatility_annual_pct", t.volatility_annual_pct, cur), "Typical yearly swing")}
+  </div>
+
+  <div id="ai" class="fold"></div>
+  <div id="daily" class="fold"></div>
+  <div id="review" class="fold"></div>
+  <div id="deep" class="fold"></div>
+
+  <h2 class="section" style="margin-top:28px">Full details</h2>
+
+  ${detail("Price & trend", `<div class="grid g2">${kvTable(p, cur, ["regularMarketChangePercent"])}${kvTable(t, cur, ["last_close","sma50","sma200"])}</div>
+     ${p.fiftyTwoWeekLow ? rangeBar("52-week range", p.fiftyTwoWeekLow, p.fiftyTwoWeekHigh, price, null, cur) : ""}`, true)}
+
+  ${d.is_fund ? detail("Fund facts", kvTable(d.fund, cur) + (d.dividends ? kvTable(d.dividends, cur) : ""), true) : `
+  ${detail("Valuation — is it cheap or expensive?", fxNote + kvTable(d.valuation, cur))}
+  ${detail("Financial health — how the business is doing", fxNote + kvTable(d.financials, cur))}
+  ${officialFigures(d.official_financials)}
+  ${detail("Analysts — what the professionals think", `
+     ${targetCheck(ad.target_check, cur)}
+     ${pt.mean ? rangeBar("Analyst 12-month price targets", pt.low, pt.high, price, pt.mean, cur) : ""}
+     <div class="grid g2">${kvTable(a, cur, ["recommendationKey"])}
+     <div><h3>Ratings over the last few months</h3>${table(ad.recommendation_trend, [["period","When",v=>({"0m":"Now","-1m":"1 mo ago","-2m":"2 mo ago","-3m":"3 mo ago"})[v]||esc(v)],["strongBuy","Strong buy"],["buy","Buy"],["hold","Hold"],["sell","Sell"],["strongSell","Strong sell"]])}</div></div>
+     <h3 style="margin-top:16px">Recent rating changes</h3>
+     ${table(ad.recent_rating_changes, [["GradeDate","Date",v=>esc((v||"").slice(0,10))],["Firm","Firm"],["Action","Action",v=>({up:"Upgrade",down:"Downgrade",main:"Maintained",init:"New coverage",reit:"Reiterated"})[v]||esc(v)],["ToGrade","Rating",(v,r)=>esc(r.FromGrade && r.FromGrade!==v ? r.FromGrade+" → "+v : v)],["currentPriceTarget","Target",v=>v?money(v,cur):"—"]])}
+     <h3 style="margin-top:16px">Earnings forecasts</h3>
+     ${table(ad.earnings_estimates, [["period","Period",v=>({"0q":"This quarter","+1q":"Next quarter","0y":"This year","+1y":"Next year"})[v]||esc(v)],["avg","Avg EPS",v=>money(v,cur)],["low","Low",v=>money(v,cur)],["high","High",v=>money(v,cur)],["growth","Growth",v=>v==null?"—":pct(v*100,true)],["numberOfAnalysts","# analysts"]])}`)}
+  ${d.dividends ? detail("Dividends", kvTable(d.dividends, cur)) : ""}
+  ${detail("Who owns it", kvTable(d.ownership, cur))}`}
+
+  ${detail("Upcoming events", kvTable(Object.fromEntries(Object.entries(cal).map(([k,v]) => [k, Array.isArray(v) ? v.join(", ") : v])), cur))}
+
+  ${detail(`News (${(d.news||[]).length})`, (d.news||[]).map(n => `<div class="news-item">
+      <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+      <div class="small muted">${esc(n.publisher || "")} · ${ago(n.published)}</div>
+      ${n.summary ? `<div class="small">${esc(n.summary)}</div>` : ""}</div>`).join("") || `<p class="muted small">No recent news.</p>`)}
+
+  ${!d.reddit?.enabled ? "" : detail("What people are saying (Reddit)", d.reddit?.enabled
+      ? (d.reddit.posts.length ? d.reddit.posts.map(x => `<div class="news-item"><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>
+          <div class="small muted">r/${esc(x.subreddit)} · ▲ ${x.score} · ${x.comments} comments · ${ago(x.created)}</div></div>`).join("") : `<p class="muted small">No posts in the last month.</p>`)
+      : `<p class="notice">Reddit isn't connected yet. Add free Reddit API keys to <code>.env</code> (see README) to see what investors are posting.</p>`)}
+
+  ${d.is_fund ? "" : `
+  ${detail("Insider trades — executives buying or selling", `<p class="small muted">Executives often sell for personal reasons (taxes, planned sales); insider <b>buying</b> is usually the more meaningful signal.</p>` +
+      table(d.insider_trades, [["Start Date","Date",v=>esc((v||"").slice(0,10))],["Insider","Who"],["Position","Role"],["Text","What"],["Value","Value",v=>v?"$"+big(v):"—"]]))}
+  ${detail("Official SEC filings", table(d.sec_filings, [["date","Date"],["form","Form",v=>`<b>${esc(v)}</b>`],["description","",(v,r)=>`${esc(({"10-K":"Annual report","10-Q":"Quarterly report","8-K":"Major event announcement","DEF 14A":"Shareholder meeting / pay"})[r.form]||v)} · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>`]]))}`}
+
+  ${detail("About the company", `<p>${esc(o.longBusinessSummary || "No description.")}</p>${kvTable(o, cur, ["longBusinessSummary","longName","symbol"])}`)}
+  <div id="glossary"></div>
+  <p class="small muted" style="margin-top:14px">Updated ${new Date(d.fetched_at).toLocaleString()}</p>`;
+
+  $("#periods").onclick = e => { const pr = e.target.dataset.p; if (!pr) return;
+    [...$("#periods").children].forEach(b => b.classList.toggle("on", b === e.target)); loadChart(d.symbol, pr); };
+}
+
+function officialFigures(of) {
+  if (!of || of.error || !of.rows?.length) return "";
+  const c = of.currency || "USD", m = v => v == null ? "—" : (c === "USD" ? "$" : c + " ") + big(v);
+  const chk = of.check ? `<p class="small ${of.check.status === "bad" ? "notice" : ""}" style="margin-top:0">
+      <span class="tone-${of.check.status}">${of.check.status === "good" ? IC.check : IC.alert}</span> ${esc(of.check.text)}</p>` : "";
+  const body = `<p class="small muted" style="margin-top:0">Straight from the annual reports the company filed with the SEC: the most
+      authoritative source for these numbers. ${c !== "USD" ? `Figures are in ${esc(c)}, as reported.` : ""}
+      <a href="${esc(of.source)}" target="_blank" rel="noopener">All filings ↗</a></p>${chk}
+    ${table([...of.rows].reverse(), [["fiscal_year_end","Year to",v=>esc(new Date(v).toLocaleDateString(undefined,{month:"short",year:"numeric"}))],
+      ["revenue","Revenue",m],["revenue_growth_pct","Growth",v=>v==null?"—":`<span class="${v>=0?"up":"down"}">${pct(v,true)}</span>`],
+      ["net_income","Profit",m],["eps_diluted","EPS",v=>v==null?"—":v.toFixed(2)],["operating_cash_flow","Operating cash",m],
+      ["form","Report",(v,r)=>`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(v)} ↗</a>`]])}`;
+  const tone = of.check ? `<span data-tone="${of.check.status}"></span>` : "";
+  return detail("Official figures (from SEC filings)", tone + body);
+}
+const LEVEL_TONE = { High: "good", Medium: "ok", Low: "bad" };
+const LEVEL_TEXT = {
+  High: "The targets look solid: consistent, recent, and not asking for anything unusual.",
+  Medium: "Take the targets with a pinch of salt: some checks raise questions.",
+  Low: "Be sceptical: several checks suggest these targets are optimistic, out of date, or disputed.",
+};
+function targetCheck(tc, cur) {
+  if (!tc) return "";
+  const icon = { good: IC.check, ok: IC.alert, bad: IC.x };
+  const rows = (tc.recent_targets || []).map(x => ({ ...x, implied: x.price_then ? (x.target / x.price_then - 1) * 100 : null,
+                                                     now: (x.target / tc.price - 1) * 100 }));
+  return `<div class="card" style="background:var(--panel-2);margin-bottom:16px">
+    <h3 style="margin-bottom:4px">Can you trust these targets? <span class="tone-${LEVEL_TONE[tc.level]}">${esc(tc.level)} believability</span></h3>
+    <p class="small" style="margin:0 0 10px">${LEVEL_TEXT[tc.level]} A more realistic reference point is the <b>median target of ${money(tc.median, cur)}</b>
+      (${pct(tc.median_upside_pct, true)}), and even that is a 12-month opinion, not a forecast.</p>
+    ${tc.checks.map(c => `<div class="factor" data-tone="${c.status}" style="grid-template-columns:24px 1fr;padding:8px 0">
+      <div class="arrow ${c.status === "good" ? "up" : c.status === "bad" ? "down" : "either"}" style="width:24px;height:24px;font-size:12px">${icon[c.status]}</div>
+      <div class="small"><b>${esc(c.name)}</b> · ${esc(c.text)}</div></div>`).join("")}
+    ${rows.length ? `<h3 style="margin-top:14px">Targets actually published in the last 6 months</h3>
+      <p class="small muted" style="margin-top:0">Check these yourself: "Price then" is the share price on the day each target was set.</p>
+      ${table(rows, [["date","Date",v=>`<span style="white-space:nowrap">${new Date(v).toLocaleDateString(undefined,{day:"numeric",month:"short"})}</span>`],["firm","Firm"],["rating","Rating"],
+        ["target","Target",v=>"$"+Math.round(v)],["price_then","Price then",v=>v?"$"+Math.round(v):"—"],
+        ["implied","Upside then",v=>v==null?"—":pct(v,true).replace(/\.\d+%/,"%")],["now","Upside now",v=>`<span class="${v>=0?"up":"down"}">${pct(v,true).replace(/\.\d+%/,"%")}</span>`]])}` : ""}
+  </div>`;
+}
+const stat = (k, v, sub) => `<div class="card"><div class="small muted">${esc(k)}</div><div style="font-size:22px;font-weight:600;letter-spacing:-.01em">${v}</div><div class="small muted">${esc(sub)}</div></div>`;
+function detail(title, body, open) {
+  const c = t => (body.match(new RegExp(`data-tone="${t}"`, "g")) || []).length;
+  const g = c("good"), o = c("ok"), b = c("bad");
+  const tally = g + o + b ? `<span class="tally"><span class="dot" style="background:var(--up)"></span>${g} good<span class="dot" style="background:var(--warn)"></span>${o} okay<span class="dot" style="background:var(--down)"></span>${b} concern</span>` : "";
+  return `<details ${open ? "open" : ""}><summary><span>${esc(title)}</span>${tally}</summary><div class="body">${body}</div></details>`;
+}
+function rangeBar(title, lo, hi, now, mid, cur) {
+  const loT = lo, hiT = hi; lo = Math.min(lo, now); hi = Math.max(hi, now);
+  const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  return `<h3 style="margin-top:16px">${esc(title)}</h3><div class="range"><div class="fill"></div>
+    <div class="pin" style="left:${pos(now)}%;background:var(--text)"><span>Now ${money(now, cur)}</span></div>
+    ${mid ? `<div class="pin bottom" style="left:${pos(mid)}%;background:var(--accent)"><span style="color:var(--accent)">Avg ${money(mid, cur)}</span></div>` : ""}
+    ${now < loT || now > hiT ? `<div class="pin bottom" style="left:${pos(now < loT ? loT : hiT)}%;background:var(--muted)"><span class="muted">${now < loT ? "Lowest" : "Highest"} target</span></div>` : ""}
+  </div><div class="small muted" style="display:flex;justify-content:space-between"><span>Low ${money(loT, cur)}</span><span>High ${money(hiT, cur)}</span></div>`;
+}
+
+const PERIOD_LABEL = { "1d": "Today", "5d": "5 days", "1mo": "1 month", "6mo": "6 months", "1y": "1 year", "5y": "5 years", max: "All time" };
+async function loadChart(sym, period) {
+  if ($("#perfStat")) $("#perfStat").innerHTML = stat(PERIOD_LABEL[period] || period, `<span class="spinner sm"></span>`, "");
+  const pts = await fetch(`/api/history/${sym}?period=${period}`).then(r => r.json()).catch(() => []);
+  if (current !== sym) return;
+  if (!pts.length) {  // no chart data for this period (e.g. before today's open): still show the change we know
+    const v = period === "1d" ? F.dayChg : null;
+    if ($("#perfStat")) $("#perfStat").innerHTML = stat(PERIOD_LABEL[period] || period, v == null ? "—" : `<span class="${cls(v)}">${pct(v, true)}</span>`, "");
+    return;
+  }
+  const el = $("#chart");
+  if (chart) chart.remove();
+  const up = pts[pts.length - 1].c >= pts[0].c, col = up ? "#26a96c" : "#e5484d";
+  chart = LightweightCharts.createChart(el, { height: el.clientHeight, autoSize: true,
+    layout: { background: { color: "transparent" }, textColor: "#8a8e96", fontFamily: "-apple-system, BlinkMacSystemFont, system-ui, sans-serif", fontSize: 11 },
+    grid: { vertLines: { visible: false }, horzLines: { color: "#1f2125" } },
+    rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: period === "1d" || period === "5d" },
+    crosshair: { mode: 0, vertLine: { color: "#4a4d55", labelBackgroundColor: "#2a2c31" }, horzLine: { color: "#4a4d55", labelBackgroundColor: "#2a2c31" } }, handleScroll: false, handleScale: false });
+  series = chart.addAreaSeries({ lineColor: col, topColor: col + "24", bottomColor: col + "00", lineWidth: 2, priceLineColor: "#3a3d44" });
+  series.setData(pts.map(p => ({ time: p.t, value: p.c })));
+  chart.timeScale().fitContent();
+  const change = a => a?.length > 1 ? (a[a.length - 1].c / a[0].c - 1) * 100 : null;
+  const mine = period === "1d" && F.dayChg != null ? F.dayChg : change(pts);  // today: versus yesterday's close, like the header
+  const spy = sym === "SPY" || period === "1d" ? null : await fetch(`/api/history/SPY?period=${period}`).then(r => r.json()).catch(() => null);
+  if (current !== sym || !$("#perfStat")) return;
+  const sp = change(spy);
+  $("#perfStat").innerHTML = stat(PERIOD_LABEL[period] || period, `<span class="${cls(mine)}">${pct(mine, true)}</span>`, sp != null ? `S&P 500: ${pct(sp, true)}` : "");
+}
+
+const TONE = { Strong:"good", Solid:"good", Cheap:"good", Rising:"good", Positive:"good",
+  Weak:"bad", Pricey:"meh", "Very pricey":"bad", Falling:"bad", Negative:"bad" };
+// ---------- in-depth "should I buy?" analysis ----------
+const VERDICT_TONE = { "Buy": "good", "Buy gradually": "good", "Wait": "meh", "Avoid": "bad", "No clear call: wait": "meh",
+  "Add": "good", "Hold": "good", "Keep": "good", "Trim": "meh", "Sell": "bad", "No clear call: hold": "meh" };
+const ALWAYS_FOLDED = new Set(["ai", "daily"]);  // these start folded on every stock page, whatever you did last time
+function applyFolds() {
+  document.querySelectorAll(".fold").forEach(el => {
+    const v = localStorage.getItem("fold:" + el.id);
+    el.classList.toggle("folded", ALWAYS_FOLDED.has(el.id) || v === "1");
+  });
+}
+document.addEventListener("click", e => {
+  const h = e.target.closest(".fold > .card > .ai-head");
+  if (!h || e.target.closest("a, button, select, input")) return;
+  const el = h.closest(".fold");
+  el.classList.toggle("folded");
+  localStorage.setItem("fold:" + el.id, el.classList.contains("folded") ? "1" : "0");
+});
+const THESIS = { intact: ["good", "Thesis intact"], weakening: ["meh", "Thesis weakening"], broken: ["bad", "Thesis broken"] };
+const STRENGTH_TONE = { strong: "good", moderate: "meh", weak: "muted", high: "good", medium: "meh", low: "muted" };
+const OUTCOME_TONE = { refuted: "bad", "partly valid": "meh", conceded: "good" };
+const curSym = c => c === "AUD" ? "A$" : "US$";
+const amt = (n, c) => n == null ? "—" : curSym(c) + Math.round(n).toLocaleString();
+const usd = n => n == null ? "—" : "$" + (n >= 100 ? Math.round(n) : n.toFixed(2));
+let openSaved = null, polls = {}, pfReviewSym = null;
+const isHold = b => !!b && b.mode === "hold";
+const box = hold => $(hold ? "#review" : "#deep");
+// a review started on the portfolio page runs there; any other run belongs to its stock's page
+const here = sym => current === sym || (current === "PORTFOLIO" && pfReviewSym === sym);
+const stopPolls = () => { Object.values(polls).forEach(clearTimeout); polls = {}; };
+
+async function loadDeep(sym) {
+  stopPolls();
+  if (openSaved && openSaved.sym === sym) {
+    const f = openSaved.file; openSaved = null;
+    const r = await fetch(`/api/deep-saved/${encodeURIComponent(f)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (r && current === sym) return renderDeep(r, true);
+  }
+  const hist = await fetch("/api/deep-history?prices=false").then(r => r.json()).catch(() => []);
+  if (current !== sym) return;
+  const last = hist.find(h => h.symbol === sym);
+  let owned = false;
+  try { owned = (await getPortfolio()).positions.some(x => x.symbol === sym); } catch {}
+  const rev = owned ? await fetch(`/api/holding-review/${encodeURIComponent(sym)}`).then(r => r.json()).catch(() => null) : null;
+  if (current !== sym) return;
+  $("#review").innerHTML = owned ? `<div class="card section deep-intro">
+    <div><h2 style="margin:0">Holding review</h2>
+      ${rev ? `<p class="small muted" style="margin:4px 0 0">Last review ${ago(rev.generated_at)}: <b class="${VERDICT_TONE[rev.verdict.call] || "meh"}">${esc(rev.verdict.call)}</b> (${esc(rev.verdict.score)}) at ${usd(rev.price)}.
+        <a href="#" id="revOpen">Open it</a></p>` : ""}</div>
+    <button id="revGo" class="navbtn">Run review</button></div>` : "";
+  $("#deep").innerHTML = `<div class="card section deep-intro">
+    <div><h2 style="margin:0">Should I buy?</h2>
+      ${last ? `<p class="small muted" style="margin:4px 0 0">Last analysis ${ago(last.date)}: <b class="${VERDICT_TONE[last.call] || "meh"}">${esc(last.call)}</b> (${esc(last.score)}) at ${usd(last.price)}.
+        <a href="#" id="deepOpenLast">Open it</a></p>` : ""}</div>
+    <button id="deepGo" class="navbtn">Run analysis</button></div>`;
+  $("#deepGo").onclick = () => deepForm(sym);
+  if (owned) {
+    $("#revGo").onclick = () => holdForm(sym);
+    if (rev) $("#revOpen").onclick = e => { e.preventDefault(); renderDeep(rev, true); };
+  }
+  if (last) $("#deepOpenLast").onclick = async e => {
+    e.preventDefault();
+    const r = await fetch(`/api/deep-saved/${encodeURIComponent(last.file)}`).then(r => r.json());
+    if (current === sym) renderDeep(r, true);
+  };
+}
+
+function holdForm(sym) {
+  const f = JSON.parse(localStorage.getItem("deepForm") || '{"horizon":"long","drop":25}');
+  box(true).classList.remove("folded");
+  box(true).innerHTML = `<form class="card section" id="holdF">
+    <h2 style="margin:0 0 14px">Review ${esc(sym)}</h2>
+    <div class="grid g2">
+      <label class="q"><span>Plan</span>
+        <select name="horizon"><option value="long" ${f.horizon==="long"?"selected":""}>Long-term hold (years)</option>
+        <option value="short" ${f.horizon==="short"?"selected":""}>Short-term trade (weeks to months)</option></select></label>
+      <label class="q"><span>Largest portfolio fall you could stomach</span>
+        <select name="drop">${[10, 25, 40].map(v => `<option value="${v}" ${+f.drop===v?"selected":""}>About ${v}%</option>`).join("")}</select></label>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px;align-items:center"><button>Start review</button>
+      <a href="#" id="holdCancel" class="small">Cancel</a></div></form>`;
+  $("#holdCancel").onclick = e => { e.preventDefault(); if (current === "PORTFOLIO") box(true).innerHTML = ""; else loadDeep(sym); };
+  $("#holdF").onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    startDeep(sym, { mode: "hold", amount: 0, currency: "AUD", horizon: fd.get("horizon"), drop: +fd.get("drop") });
+  };
+}
+
+function deepForm(sym) {
+  const f = JSON.parse(localStorage.getItem("deepForm") || '{"amount":1000,"currency":"AUD","horizon":"long","drop":25}');
+  $("#deep").innerHTML = `<form class="card section" id="deepF">
+    <h2 style="margin:0 0 4px">Before the team starts: 3 quick questions</h2>
+    <p class="small muted" style="margin:0 0 14px">The right answer depends on your situation.</p>
+    <div class="grid g3">
+      <label class="q"><span>1. How much are you thinking of putting in?</span>
+        <span style="display:flex;gap:6px"><select name="currency"><option ${f.currency==="AUD"?"selected":""}>AUD</option><option ${f.currency==="USD"?"selected":""}>USD</option></select>
+        <input name="amount" type="number" min="1" step="1" value="${esc(f.amount)}" required style="flex:1;min-width:0"></span></label>
+      <label class="q"><span>2. What's the plan?</span>
+        <select name="horizon"><option value="long" ${f.horizon==="long"?"selected":""}>Long-term hold (years)</option>
+        <option value="short" ${f.horizon==="short"?"selected":""}>Short-term trade (weeks to months)</option></select></label>
+      <label class="q"><span>3. How big a fall could you stomach before losing sleep?</span>
+        <select name="drop">${[10, 25, 40].map(v => `<option value="${v}" ${+f.drop===v?"selected":""}>About ${v}%</option>`).join("")}</select></label>
+    </div>
+    <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" name="use_portfolio" ${f.use_portfolio !== false ? "checked" : ""}>
+      Take my Trading 212 portfolio into account (what I already own, my cash, and how this would change my mix)</label>
+    <div style="display:flex;gap:10px;margin-top:14px;align-items:center"><button style="height:42px">Start the analysis</button>
+      <a href="#" id="deepCancel" class="small">Cancel</a></div></form>`;
+  $("#deepCancel").onclick = e => { e.preventDefault(); loadDeep(sym); };
+  $("#deepF").onsubmit = e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = { amount: +fd.get("amount"), currency: fd.get("currency"), horizon: fd.get("horizon"), drop: +fd.get("drop"), use_portfolio: fd.get("use_portfolio") === "on" };
+    localStorage.setItem("deepForm", JSON.stringify(body));
+    startDeep(sym, body);
+  };
+}
+
+async function startDeep(sym, body) {
+  box(isHold(body)).classList.remove("folded");
+  box(isHold(body)).innerHTML = `<div class="card section"><span class="spinner"></span> Starting the team…</div>`;
+  const r = await fetch(`/api/deep/${sym}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  if (!here(sym)) return;
+  if (!r || !r.ok) { const e = r ? await r.json().catch(() => ({})) : {}; return deepError(sym, e.detail || "The server didn't respond.", body); }
+  const j = await r.json();
+  if (j.status === "done") return renderDeep(j.result, j.cached);
+  pollDeep(sym, j.id, body);
+}
+
+function deepError(sym, msg, body) {
+  box(isHold(body)).innerHTML = `<div class="card section notice"><b>The analysis didn't finish.</b> ${esc(typeof msg === "string" ? msg : JSON.stringify(msg))}
+    <a href="#" id="deepRetry">Try again</a></div>`;
+  $("#deepRetry").onclick = e => { e.preventDefault(); body ? startDeep(sym, { ...body, refresh: true }) : loadDeep(sym); };
+}
+
+const STAGES = [["Research", s => !/^(rebut|factcheck|broker|vote)/.test(s.id) && s.id !== "data"],
+  ["Debate", s => s.id.startsWith("rebut")], ["Fact-check", s => s.id === "factcheck"], ["Senior brokers vote", s => s.id.startsWith("broker") || s.id === "vote"]];
+
+async function pollDeep(sym, id, body) {
+  const r = await fetch(`/api/deep/job/${id}`).catch(() => null);
+  if (!here(sym)) return;
+  if (!r || !r.ok) return deepError(sym, r ? (await r.json()).detail : "Lost contact with the server.", body);
+  const j = await r.json();
+  if (j.status === "done") return renderDeep(j.result, false);
+  if (j.status === "failed") return deepError(sym, j.error, body);
+  const icon = s => s.status === "done" ? `<span class="good">${IC.check}</span>` : s.status === "running" ? `<span class="spinner sm"></span>`
+    : s.status === "failed" ? `<span class="bad">${IC.x}</span>` : `<span class="muted">${IC.dot}</span>`;
+  const now = Date.now() / 1000;
+  const row = s => `<div class="step ${s.status}">${icon(s)} <span>${esc(s.label)}</span>
+    <span class="muted small">${s.status === "done" && s.seconds ? s.seconds + "s" : s.status === "running" && s.t0 ? Math.round(now - s.t0) + "s" : ""}</span>
+    ${s.error ? `<div class="small bad" style="margin-left:24px">${esc(s.error)}</div>` : ""}</div>`;
+  box(isHold(body)).innerHTML = `<div class="card section">
+    <div class="ai-head"><h2 style="margin:0">Analysing ${esc(sym)}</h2><span class="small muted">${Math.floor(j.elapsed / 60)}m ${j.elapsed % 60}s</span></div>
+    <p class="small muted">You can look at other stocks meanwhile; come back and press ${body && body.mode === "hold" ? "Review my holding" : "Deep analysis"} with the same answers to pick it up again.</p>
+    <div class="grid g2">${STAGES.map(([name, fn]) => `<div><h3 style="margin:8px 0 6px">${name}</h3>${j.steps.filter(fn).map(row).join("")}</div>`).join("")}</div></div>`;
+  polls[isHold(body) ? "hold" : "buy"] = setTimeout(() => pollDeep(sym, id, body), 3000);
+}
+
+function renderDeep(r, cached) {
+  const v = r.verdict, p = r.params, c = p.currency, u = r.usage || {}, b = r.brief || {}, n = r.research?.neutral;
+  const dis = new Set(v.dissent), hold = r.mode === "hold", own = r.portfolio?.already_own_this;
+  const holdCard = ([k, x]) => `<div class="badge broker">
+    <div class="k">${esc(x.style)} ${v.strength !== "split" && dis.has(k) ? `<span class="srctag weak">dissent</span>` : ""}</div>
+    <div class="v ${VERDICT_TONE[x.verdict]}" style="font-size:20px">${esc(x.verdict)} <span class="small muted" style="font-weight:400">· ${esc(x.confidence)} confidence</span></div>
+    <p class="small" style="margin:4px 0 8px"><b>${esc(x.headline)}</b></p>${scoreLine(x.scores)}
+    <p class="small" style="margin:0 0 8px">${esc(x.reasoning)}</p>
+    <p class="small" style="margin:0 0 4px"><b>Size:</b> ${own ? `${own.weight_pct}% now → ` : ""}<b>${esc(x.target_weight_pct)}%</b> of your portfolio${x.sell_amount > 0
+      ? ` · <span class="bad">sell about ${amt(x.sell_amount, c)}</span>` : ""}${x.add_amount > 0 ? ` · <span class="good">add about ${amt(x.add_amount, c)}</span>` : ""}</p>
+    ${x.plan?.length ? `<ul class="clean small" style="margin:4px 0 8px">${x.plan.map(e => `<li><b>${amt(e.amount, c)}</b> ${esc(e.step)}: <span class="muted">${esc(e.when_or_trigger)}</span></li>`).join("")}</ul>` : ""}
+    ${x.sell_amount > 0 ? `<p class="small" style="margin:0 0 4px"><b>When selling:</b> ${esc(x.if_selling.what_to_look_for)}</p>
+      <p class="small" style="margin:0 0 4px"><b>The money:</b> ${esc(x.if_selling.use_of_money)}</p>
+      <p class="small" style="margin:0 0 4px"><b>Buy back?</b> ${esc(x.buy_back.would_buy_back)}${x.buy_back.price_zone ? `, around ${esc(x.buy_back.price_zone)}` : ""}. <span class="muted">${esc(x.buy_back.conditions)}</span></p>` : ""}
+    <p class="small" style="margin:0 0 4px"><b>Fit with your portfolio:</b> ${esc(x.portfolio_fit)}</p>
+    <p class="small" style="margin:0 0 4px"><b>Fair value:</b> ${esc(x.fair_value_view)}</p>
+    <p class="small" style="margin:0 0 4px"><b>Best argument against this call:</b> ${esc(x.strongest_counterargument)}</p>
+    <p class="small" style="margin:0"><b>Would change my mind:</b></p><ul class="clean small" style="margin:2px 0 0">${(x.change_my_mind || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+    ${x.watch?.length ? `<p class="small" style="margin:6px 0 0"><b>Watch:</b> ${x.watch.map(w => `${esc(w.when)}: ${esc(w.what)}`).join(" · ")}</p>` : ""}
+  </div>`;
+  const brokerCard = ([k, x]) => hold ? holdCard([k, x]) : `<div class="badge broker">
+    <div class="k">${esc(x.style)} ${v.strength !== "split" && dis.has(k) ? `<span class="srctag weak">dissent</span>` : ""}</div>
+    <div class="v ${VERDICT_TONE[x.verdict]}" style="font-size:20px">${esc(x.verdict)} <span class="small muted" style="font-weight:400">· ${esc(x.confidence)} confidence</span></div>
+    <p class="small" style="margin:4px 0 8px"><b>${esc(x.headline)}</b></p>${scoreLine(x.scores)}
+    <p class="small" style="margin:0 0 8px">${esc(x.reasoning)}</p>
+    <p class="small" style="margin:0 0 4px"><b>Would put in:</b> ${amt(x.suggested_amount, c)} of your ${amt(p.amount, c)}. <span class="muted">${esc(x.sizing_note)}</span></p>
+    ${x.entry_plan?.length ? `<ul class="clean small" style="margin:4px 0 8px">${x.entry_plan.map(e => `<li><b>${amt(e.amount, c)}</b> ${esc(e.step)}: <span class="muted">${esc(e.when_or_trigger)}</span></li>`).join("")}</ul>` : ""}
+    ${r.portfolio ? `<p class="small" style="margin:0 0 4px"><b>Fit with your portfolio:</b> ${esc(x.portfolio_fit)}${x.weight_after_pct && x.suggested_amount > 0
+      ? ` <span class="muted">${esc(r.symbol)} would be about <b>${x.weight_after_pct}%</b> of your portfolio afterwards.</span>` : ""}</p>` : ""}
+    <p class="small" style="margin:0 0 4px"><b>Fair value:</b> ${esc(x.fair_value_view)}</p>
+    <p class="small" style="margin:0 0 4px"><b>Best argument against this call:</b> ${esc(x.strongest_counterargument)}</p>
+    <p class="small" style="margin:0"><b>Would change my mind:</b></p><ul class="clean small" style="margin:2px 0 0">${(x.change_my_mind || []).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+  </div>`;
+  const ptList = pts => `<ul class="clean small">${(pts || []).map(x => `<li><span class="tone-${STRENGTH_TONE[x.strength || x.confidence]}">[${esc(x.strength || x.confidence)}]</span> <b>${esc(x.point)}</b>
+    <div class="muted">${esc(x.evidence)}${x.source_url && safeUrl(x.source_url) ? ` · <a href="${esc(x.source_url)}" target="_blank" rel="noopener">${esc(x.source_name || host(x.source_url))} ↗</a>` : x.source_name ? ` · ${esc(x.source_name)}` : ""}</div></li>`).join("")}</ul>`;
+  const caseBox = (title, x) => x ? `<div><h3>${title}</h3><p class="small">${esc(x.summary)}</p>${ptList(x.points)}
+    <p class="small"><b>Their fair value:</b> ${usd(x.fair_value?.low)}–${usd(x.fair_value?.high)}. <span class="muted">${esc(x.fair_value?.reasoning)}</span></p>
+    <p class="small muted"><b>Weakest part of this case:</b> ${esc(x.weakest_part_of_my_case)}</p></div>` : `<div><h3>${title}</h3><p class="small bad">This researcher didn't finish.</p></div>`;
+  const reply = (title, x) => x ? `<div><h3>${title}</h3>${x.responses.map(y => `<div class="small" style="margin-bottom:8px">
+    <span class="tone-${OUTCOME_TONE[y.outcome]}">[${esc(y.outcome)}]</span> <b>${esc(y.their_point)}</b><div class="muted">${esc(y.response)}</div></div>`).join("")}
+    <p class="small"><b>Updated case:</b> ${esc(x.updated_summary)}</p></div>` : "";
+  const sc = n?.scenarios_12m;
+  box(hold).innerHTML = `<div class="card section ai deep">
+    <div class="ai-head"><h2 style="margin:0">${hold ? `${esc(r.symbol)} holding review` : `Should I buy ${esc(r.symbol)}?`}</h2>
+      <span class="small muted">${ago(r.generated_at)} at ${usd(r.price)} · <a href="#" id="${hold ? "revNew" : "deepNew"}">New ${hold ? "review" : "analysis"}</a></span></div>
+    <div class="verdict">
+      <div class="call ${VERDICT_TONE[v.call] || "meh"}">${esc(v.call)}</div>
+      <div class="small">${v.strength === "split" ? "The three brokers all disagreed" : `${esc(v.score)} vote${v.strength === "unanimous" ? ": all three brokers agree" : ""}`}
+        · ${hold ? `for your holding${own ? ` (${own.weight_pct}% of your portfolio, ${amt(own.value, c)}, ${own.gain_loss_pct >= 0 ? "+" : ""}${own.gain_loss_pct}%)` : ""}` : `for ${amt(p.amount, c)}`}, ${p.horizon === "long" ? "long-term hold" : "short-term trade"}, comfortable with about a ${p.drop}% fall</div>
+      <div class="small muted" style="margin-top:4px">${Object.entries(v.counts).map(([k, x]) => `${x}× ${esc(k)}`).join(" · ")}</div>
+      <div class="small muted" style="margin-top:4px">${r.portfolio ? `Judged against your portfolio: ${r.portfolio.holdings.length} holdings, ${amt(r.portfolio.total_value, r.portfolio.currency)}${r.portfolio.already_own_this
+        ? `, you already have ${r.portfolio.already_own_this.weight_pct}% in ${esc(r.symbol)}` : `, you don't own ${esc(r.symbol)} yet`}${r.portfolio.this_stock_inside_their_etfs_pct ? ` (plus ${r.portfolio.this_stock_inside_their_etfs_pct}% inside your ETFs)` : ""}`
+        : "Judged without your portfolio."}</div>
+    </div>
+    <div class="grid g3 section">${Object.entries(r.brokers).map(brokerCard).join("")}</div>
+
+    ${b.fact_sheet ? detail("The facts everyone agrees on", `<ul class="clean small">${b.fact_sheet.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p class="small muted">Data quality: <b>${esc(b.data_quality)}</b>. ${esc(b.data_quality_note)}</p>`, true) : ""}
+    ${b.bull_points ? detail("The brief the brokers read (after fact-checking)", `<div class="grid g2"><div><h3 class="good">For</h3>${ptList(b.bull_points)}</div><div><h3 class="bad">Against</h3>${ptList(b.bear_points)}</div></div>
+      ${b.disputed?.length ? `<h3>Still disputed</h3>${b.disputed.map(d => `<div class="small" style="margin-bottom:8px"><b>${esc(d.issue)}</b><div><span class="good">Bulls:</span> ${esc(d.bull_view)}</div><div><span class="bad">Bears:</span> ${esc(d.bear_view)}</div></div>`).join("")}` : ""}
+      <h3>Valuation</h3><p class="small">${esc(b.valuation)}</p><h3>Risk</h3><p class="small">${esc(b.risk)}</p><h3>Timing</h3><p class="small">${esc(b.timing)}</p>`) : ""}
+    ${n ? detail("Neutral analyst", `<p class="small">${esc(n.summary)}</p>
+      <p class="small"><b>Fair value:</b> ${usd(n.fair_value.low)} – ${usd(n.fair_value.mid)} – ${usd(n.fair_value.high)} <span class="muted">(${esc(n.fair_value.method)})</span></p>
+      <p class="small"><b>What the price already assumes:</b> ${esc(n.priced_in)}</p>
+      <div class="grid g3">${[["Best case", sc.best], ["Base case", sc.base], ["Worst case", sc.worst]].map(([t, x]) => `<div class="badge"><div class="k">${t} · ${esc(x.chance)}</div>
+        <div class="v" style="font-size:16px">${usd(x.price)}</div><div class="r">${esc(x.what_happens)}</div></div>`).join("")}</div>
+      <p class="small"><b>Realistic worst fall from here:</b> about ${Math.round(n.realistic_worst_fall_pct)}%${n.realistic_worst_fall_pct > p.drop ? ` <span class="bad">(more than the ${p.drop}% you said you could stomach)</span>` : ""}</p>
+      <p class="small"><b>Timing:</b> ${esc(n.timing.view)} <b>Entry zone:</b> ${esc(n.timing.entry_zone)}</p>
+      <h3>Key risks</h3><ul class="clean small">${n.key_risks.map(x => `<li>${esc(x.risk)} <span class="muted">· likelihood ${esc(x.likelihood)}, impact ${esc(x.impact)}</span></li>`).join("")}</ul>
+      ${n.sources?.length ? `<h3>Sources</h3><ul class="clean small">${n.sources.filter(x => safeUrl(x.url)).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="muted">· ${esc(x.publisher)}</span></li>`).join("")}</ul>` : ""}`) : ""}
+    ${detail(hold ? "The case for keeping it (2 researchers)" : "The bull case (2 researchers)", `<div class="grid g2">${caseBox(hold ? "Keep A: the business" : "Bull A: the business", r.research.bull_a)}${caseBox(hold ? "Keep B: the price" : "Bull B: the price", r.research.bull_b)}</div>`)}
+    ${detail(hold ? "The case for trimming or selling (2 researchers)" : "The bear case (2 researchers)", `<div class="grid g2">${caseBox(hold ? "Sell A: the business" : "Bear A: the business", r.research.bear_a)}${caseBox(hold ? "Trim B: the size and price" : "Bear B: the price", r.research.bear_b)}</div>`)}
+    ${r.debate?.bull_reply || r.debate?.bear_reply ? detail("The debate", `<div class="grid g2">${reply("Bulls answer the bears", r.debate.bull_reply)}${reply("Bears answer the bulls", r.debate.bear_reply)}</div>`) : ""}
+    ${b.removed?.length ? detail(`What the fact-checker struck out (${b.removed.length})`, b.removed.map(x => `<div class="small" style="margin-bottom:8px"><b>${esc(x.claim)}</b> <span class="muted">(${esc(x.by)})</span><div class="muted">${esc(x.reason)}</div></div>`).join("")) : ""}
+
+    <p class="small muted" style="margin:16px 0 0">Models: researchers ${esc(r.models.research)}, brokers ${esc(r.models.brokers)}. This run took ${Math.round(u.seconds / 60)} min,
+      ${u.agents} agent calls, about ${Math.round(u.input_tokens / 1000)}k tokens read and ${Math.round(u.output_tokens / 1000)}k written
+      (about US$${u.cost_usd} at API prices; you're not billed this, it counts towards your Claude plan's limits).${cached ? " Saved copy: opening it again used nothing." : ""}</p>
+    
+  </div>`;
+  $(hold ? "#revNew" : "#deepNew").onclick = e => { e.preventDefault(); hold ? holdForm(r.symbol) : deepForm(r.symbol); };
+}
+
+// ---------- Trading 212 portfolio ----------
+const LEVEL = { high: ["bad", "Important"], medium: ["meh", "Worth a look"], info: ["muted", "FYI"], news: ["muted", "News"] };
+let pfPick = null, pfDaily = null, pfCache = null, pfAl = null, pfInc = null, pfTimer = null, pfBusy = {};
+async function getPortfolio(maxAge = 30000) {
+  if (pfCache && Date.now() - pfCache.t < maxAge) return pfCache.d;
+  const r = await fetch("/api/portfolio");
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || "Couldn't load your portfolio.");
+  pfCache = { t: Date.now(), d };
+  return d;
+}
+
+async function loadOwned(sym) {
+  let p; try { p = await getPortfolio(); } catch { return; }
+  if (current !== sym) return;
+  const h = p.positions.filter(x => x.symbol === sym);
+  if (!h.length) return;
+  const c = p.currency, val = h.reduce((a, x) => a + x.value, 0), cost = h.reduce((a, x) => a + x.cost, 0), pl = val - cost;
+  const x = h[0];
+  $("#owned").innerHTML = `<div class="card section owned"><span><b>You own</b> ${h.map(x => `${+x.quantity.toFixed(4)} shares at an average of ${money(x.avg_price, x.listing_currency)}`).join(" + ")}</span>
+    <span>Worth <b>${money(val, c)}</b> · <span class="${cls(pl)}">${pl >= 0 ? "+" : ""}${money(pl, c)} (${pct(cost ? pl / cost * 100 : null, true)})</span> · ${x.weight.toFixed(1)}% of your portfolio</span></div>`;
+  loadDaily(sym);
+}
+
+async function loadDaily(sym) {
+  const h = await fetch(`/api/daily/${encodeURIComponent(sym)}`).then(r => r.json()).catch(() => []);
+  if (current !== sym || !$("#daily")) return;
+  if (!h.length) {
+    $("#daily").innerHTML = `<div class="card section small muted">Daily check: ${sym === "RHM.DE" ? "off for this holding." : "none yet. Runs at 7 AM."}</div>`;
+    return;
+  }
+  const e = h[0], f = h.find(x => !x.quiet) || e, th = THESIS[f.thesis] || ["muted", ""], u = f.usage || {};
+  const src = x => x.source_url && safeUrl(x.source_url) ? ` · <a href="${esc(x.source_url)}" target="_blank" rel="noopener">${esc(x.source_name || host(x.source_url))} ↗</a>` : x.source_name ? ` · <span class="muted">${esc(x.source_name)}</span>` : "";
+  const side = (t, x) => x ? `<div><h3>${t}</h3><p class="small">${esc(x.summary)}</p><ul class="clean small">${x.points.map(y => `<li><b>${esc(y.point)}</b><div class="muted">${esc(y.based_on)}</div></li>`).join("")}</ul>
+    <p class="small muted"><b>Would change my view:</b> ${esc(x.what_would_change_my_view)}</p></div>` : "";
+  $("#daily").innerHTML = `<div class="card section ai">
+    <div class="ai-head"><h2 style="margin:0">Daily check</h2><span class="small muted">${e.frequency === "weekly" ? "Weekly" : "Every morning"} · last run ${ago(e.date)}
+      · <button id="dailyReview" class="navbtn" style="padding:4px 10px">Full review</button></span></div>
+    <div class="verdict"><div class="call ${VERDICT_TONE[f.verdict] || "meh"}">${esc(f.verdict)}</div>
+      <div class="small ${th[0]}">${th[1]} <span class="muted">· ${esc(f.confidence || "")} confidence</span></div>
+      <p class="small" style="margin:6px 0 0"><b>${esc(f.headline)}</b></p>${f.scores ? `<div style="margin-top:6px">${scoreLine(f.scores)}</div>` : ""}
+      ${e.quiet ? `<p class="small muted" style="margin:4px 0 0">Today: ${esc(e.headline)} The call above is from ${ago(f.date)}.</p>` : ""}</div>
+    ${f.what_changed ? `<p class="small"><b>What changed:</b> ${esc(f.what_changed)}</p><p class="small">${esc(f.reasoning)}</p>
+      <p class="small"><b>Against the plan:</b> ${esc(f.plan_progress)}</p>
+      ${f.triggers_fired?.length ? `<p class="small bad"><b>Warning signs that fired:</b> ${f.triggers_fired.map(esc).join("; ")}</p>` : ""}
+      ${f.watch_next?.length ? `<p class="small"><b>Watch next:</b> ${f.watch_next.map(esc).join(" · ")}</p>` : ""}` : ""}
+    ${f.news ? detail(`The news the team read (${f.news.items.length})`, `<p class="small">${esc(f.news.price_action)}</p><ul class="clean small">${f.news.items.map(x => `<li><span class="muted">${esc(x.date)}</span> <b>${esc(x.headline)}</b>${src(x)}<div class="muted">${esc(x.what_it_means)}</div></li>`).join("")}</ul>
+      ${f.news.upcoming?.length ? `<p class="small"><b>Coming up:</b> ${f.news.upcoming.map(esc).join(" · ")}</p>` : ""}`) : ""}
+    ${f.bull ? detail("Bull and bear", `<div class="grid g2">${side("Bull: keep or add", f.bull)}${side("Bear: trim or sell", f.bear)}</div>`) : ""}
+    ${detail(`History (${h.length})`, table(h.slice(0, 30), [["date", "Date", v => `<span class="small">${new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>`],
+      ["verdict", "Call", (v, x) => `<span class="${VERDICT_TONE[v] || "meh"}">${esc(v)}</span>${x.quiet ? ` <span class="small muted">(no change)</span>` : ""}`],
+      ["thesis", "Reason to own", v => v ? `<span class="small ${(THESIS[v] || [])[0]}">${esc(v)}</span>` : "—"], ["price", "Price", v => usd(v)],
+      ["headline", "Summary", v => `<span class="small">${esc(v)}</span>`]]))}
+    ${u.calls ? `<p class="small muted" style="margin:10px 0 0">${u.calls} calls · about US$${u.cost_usd}</p>` : ""}</div>`;
+  $("#dailyReview").onclick = () => { holdForm(sym); $("#review").scrollIntoView({ behavior: "smooth" }); };
+}
+
+// Live updates: re-read every 5 seconds while the page is open and visible (Trading 212 allows 1 account read per 5s).
+function schedulePf() {
+  clearTimeout(pfTimer);
+  pfTimer = setTimeout(async () => {
+    if (current !== "PORTFOLIO") return;
+    // don't redraw under the user: page in the background, a popup open, or text selected
+    if (document.hidden || tt.style.display === "block" || String(getSelection())) return schedulePf();
+    await showPortfolio(true, true);
+    schedulePf();
+  }, 5000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && current === "PORTFOLIO") { clearTimeout(pfTimer); showPortfolio(true, true).then(schedulePf); } });
+
+async function showPortfolio(fromHistory, silent) {
+  if (!silent) {
+    current = "PORTFOLIO"; $("#q").value = ""; opts = []; stopPolls(); pfReviewSym = null;
+    if (!fromHistory) history.pushState(null, "", "#PORTFOLIO");
+    $("#out").innerHTML = `<div class="skeleton"><span class="spinner"></span>Reading your Trading 212 account…</div>`;
+  }
+  let p;
+  if (!pfDaily || Date.now() - pfDaily.t > 300000) {  // daily checks and reviews change rarely: every 5 minutes is plenty
+    const [dl, rv] = await Promise.all([fetch("/api/daily").then(r => r.json()).catch(() => ({})), fetch("/api/holding-reviews").then(r => r.json()).catch(() => ({}))]);
+    pfDaily = { t: Date.now(), dl, rv };
+  }
+  try { p = await getPortfolio(silent ? 4000 : 30000); } catch (e) {
+    if (current !== "PORTFOLIO") return;
+    if (silent) { const t = $("#pfLive"); if (t) t.innerHTML = `<span class="meh">Reconnecting…</span>`; return; }
+    $("#out").innerHTML = `<div class="card notice"><b>Couldn't load your portfolio.</b> ${esc(e.message)}</div>`;
+    return;
+  }
+  if (current !== "PORTFOLIO") return;
+  // keep the reader's place on refresh: scroll position and expanded sections
+  const keepY = scrollY, openNow = new Set([...$("#out").querySelectorAll("details[open] > summary")].map(x => x.textContent.split("(")[0].trim()));
+  TIPS = []; hideTip();
+  const c = p.currency, a = p.account, inv = a.investments || {}, cash = a.cash || {};
+  const m = n => money(n, c);
+  const signed = n => n == null ? "—" : `<span class="${cls(n)}">${n >= 0 ? "+" : "−"}${money(Math.abs(n), c)}</span>`;
+  const plPct = inv.totalCost ? inv.unrealizedProfitLoss / inv.totalCost * 100 : null;
+  const dayPct = inv.currentValue ? p.day_pl / (inv.currentValue - p.day_pl) * 100 : null;
+  const pos = p.positions, top = pos[0];
+  const etfPct = pos.filter(x => x.type === "ETF").reduce((s, x) => s + x.weight, 0);
+  const lbl = (text, help) => `<span class="tip" ${tip(`<b>${esc(text)}</b><div>${esc(help)}</div>`)}>${esc(text)}</span>`;
+
+  // plain-English health notes
+  const notes = [];
+  if (top && top.weight >= 25) notes.push(["bad", `<b>${esc(top.name)} is ${top.weight.toFixed(0)}% of your portfolio.</b> A 20% drop in it takes about ${(top.weight * 0.2).toFixed(0)}% off your total.`]);
+  else if (top) notes.push(["good", `Your largest holding, ${esc(top.name)}, is ${top.weight.toFixed(0)}% of the portfolio: reasonably spread out.`]);
+  notes.push([etfPct >= 50 ? "good" : "meh", `<b>${etfPct.toFixed(0)}% in ETFs, ${(100 - etfPct).toFixed(0)}% in individual stocks.</b> ${etfPct < 50 ? "More concentrated, bigger swings." : "A spread-out base."}`]);
+  for (const d of p.duplicates) notes.push(["meh", `<b>${esc(d.holdings.join(" and "))} are the same fund</b> (${esc(d.fund)}) on different exchanges, together ${d.weight.toFixed(1)}%. ${esc(d.holdings[0])} usually costs less.`]);
+  const hidden = p.exposure.find(e => e.direct > 0 && e.via_funds > 0);
+  if (hidden) notes.push(["info", `Real exposure to ${esc(hidden.symbol)} is ${hidden.pct.toFixed(1)}%, counting ${esc(hidden.funds.join(", "))}.`]);
+  const fxTotal = pos.reduce((s, x) => s + (x.fx || 0), 0);
+  if (Math.abs(fxTotal) > 1) notes.push(["info", `Currency effect: ${signed(fxTotal)} of your gain or loss is from exchange rates, not the shares.`]);
+
+  const keepRev = silent ? $("#review") : null;  // a review shown or running here survives the 5-second refresh
+  $("#out").innerHTML = `
+  <div class="hero"><div><p class="name">My portfolio</p><div class="meta">Trading 212 · ${esc(c)} · <span id="pfLive"><span class="live">Live</span></span></div></div>
+    <div><div class="price">${m(a.totalValue)}</div><div class="chg">${signed(p.day_pl)} today <span class="${cls(dayPct)}">(${pct(dayPct, true)})</span></div></div></div>
+  <div class="grid g4 section">
+    ${stat("Invested", m(inv.currentValue), `cost ${m(inv.totalCost)}`)}
+    <div class="card"><div class="small muted">${lbl("Gain / loss (open)", "How much your current holdings are up or down versus what you paid, including currency moves. It's only real once you sell.")}</div>
+      <div style="font-size:22px;font-weight:600;letter-spacing:-.01em">${signed(inv.unrealizedProfitLoss)}</div><div class="small ${cls(plPct)}">${pct(plPct, true)}</div></div>
+    <div class="card"><div class="small muted">${lbl("Realised gain / loss", "Profit or loss you've locked in by selling.")}</div>
+      <div style="font-size:22px;font-weight:600;letter-spacing:-.01em">${signed(inv.realizedProfitLoss)}</div><div class="small muted">from past sales</div></div>
+    ${stat("Cash", m(cash.availableToTrade), cash.reservedForOrders ? `${m(cash.reservedForOrders)} reserved for orders` : "available to invest")}
+  </div>
+  <div class="card section"><h2 style="margin-top:0">Holdings</h2>
+    ${table(pos, [
+      ["name", "Holding", (v, x) => `<a href="#${esc(x.symbol)}" class="pfGo" data-s="${esc(x.symbol)}"><b>${esc(x.symbol || x.t212)}</b></a><div class="small muted">${esc(v)}${x.type === "ETF" ? " · ETF" : ""}</div>`],
+      ["weight", "Share", v => `<div class="wbar"><span style="width:${Math.min(v, 100)}%"></span></div><span class="small">${v.toFixed(1)}%</span>`],
+      ["value", "Value", v => m(v)],
+      ["pl", "Gain / loss", (v, x) => `${signed(v)}<div class="small ${cls(x.pl_pct)}">${pct(x.pl_pct, true)}</div>`],
+      ["day_pct", "Today", v => `<span class="${cls(v)}">${pct(v, true)}</span>`],
+      ["avg_price", "Paid → now", (v, x) => `<span class="small">${money(v, x.listing_currency)} → ${money(x.price, x.listing_currency)}</span>`],
+      ["quantity", "Shares", v => `<span class="small">${+v.toFixed(4)}</span>`],
+      ["since", "Since", v => v ? `<span class="small">${new Date(v).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span>` : "—"],
+      ["symbol", "Daily check", v => { const e = pfDaily.dl[v], f = e && (e.quiet ? e.last_full : e);
+        return f ? `<a href="#${esc(v)}" class="pfGo" data-s="${esc(v)}"><span class="${VERDICT_TONE[f.verdict] || "meh"}">${esc(f.verdict)}</span></a> ${f.thesis && f.thesis !== "intact" ? `<span class="small ${(THESIS[f.thesis] || [])[0]}">${esc(f.thesis)}</span>` : ""}<div class="small muted">${ago(e.date)}</div>`
+          : `<span class="small muted">${v === "RHM.DE" ? "off" : "not yet"}</span>`; }],
+      ["symbol", "Team review", v => { const x = pfDaily.rv[v];
+        return `${x ? `<span class="${VERDICT_TONE[x.call] || "meh"}">${esc(x.call)}</span> <span class="small muted">${ago(x.date)}</span><br>` : ""}<a href="#${esc(v)}" class="pfReview small" data-s="${esc(v)}">${x ? "New review" : "Review"}</a>`; }]])}
+  </div>
+  <div class="card section toolbar"><div class="ai-head"><h2 style="margin:0">Holding review</h2>
+    <span class="small" style="display:flex;gap:6px;align-items:center">
+      <select id="revPick">${pos.filter(x => x.symbol).map(x => `<option value="${esc(x.symbol)}">${esc(x.symbol)} · ${esc(x.name)}</option>`).join("")}</select>
+      <button id="revPickGo" class="navbtn">Run review</button></span></div>
+  </div>
+  <div id="reviewSlot"></div>
+  <div class="card section"><h2 style="margin-top:0">Portfolio check-up</h2>
+    ${notes.map(([t, h]) => `<div class="factor"><div class="arrow ${t === "bad" ? "down" : t === "good" ? "up" : "mixed"}">${t === "bad" ? IC.alert : t === "good" ? IC.check : IC.info}</div><div class="small">${h}</div></div>`).join("")}</div>
+  <div id="pfAlerts" class="card section"><h2 style="margin-top:0">Alerts on what you own</h2><div class="small muted"><span class="spinner"></span>Checking holdings…</div></div>
+  <div class="card section"><h2 style="margin-top:0">${lbl("What you really own", "Your ETFs hold shares in many companies. This adds your share of each ETF's top 10 holdings to the stocks you own directly, so you can see your true exposure. Only each fund's top 10 holdings are known, so smaller holdings are left out.")}</h2>
+    ${table(p.exposure, [["symbol", "Company", v => `<b>${esc(v)}</b>`], ["direct", "Owned directly", v => v ? m(v) : "—"],
+      ["via_funds", "Inside your ETFs", (v, x) => v ? `${m(v)} <span class="small muted">(${esc(x.funds.join(", "))})</span>` : "—"],
+      ["pct", "Share of portfolio", v => `<b>${v.toFixed(1)}%</b>`]])}</div>
+  <div id="pfIncome" class="card section"><h2 style="margin-top:0">Money in, dividends and real return</h2><div class="small muted"><span class="spinner"></span>Loading…</div></div>
+  ${p.pending_orders.length ? `<div class="card section"><h2 style="margin-top:0">Pending orders</h2>${table(p.pending_orders, [["ticker", "Stock"], ["side", "Side"], ["type", "Type"], ["quantity", "Shares"], ["limit", "Limit", v => v ?? "—"], ["stop", "Stop", v => v ?? "—"], ["created", "Placed", v => v ? new Date(v).toLocaleDateString() : "—"]])}</div>` : ""}
+  <p class="small muted">Read-only. Updated ${new Date(p.fetched_at).toLocaleTimeString()}.</p>`;
+  $("#out").querySelectorAll(".pfGo").forEach(el => el.onclick = e => { e.preventDefault(); if (el.dataset.s) go(el.dataset.s); });
+  $("#reviewSlot").replaceWith(keepRev || Object.assign(document.createElement("div"), { id: "review", className: "fold" }));
+  if (!keepRev) applyFolds();
+  const reviewHere = sym => { pfReviewSym = sym; $("#revPick").value = pfPick = sym; holdForm(sym); $("#review").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  $("#out").querySelectorAll(".pfReview").forEach(el => el.onclick = e => { e.preventDefault(); reviewHere(el.dataset.s); });
+  if (silent && pfPick) $("#revPick").value = pfPick;  // keep the choice across the 5-second refresh
+  $("#revPick").onchange = e => { pfPick = e.target.value; };
+  $("#revPickGo").onclick = () => reviewHere($("#revPick").value);
+
+  const paintAlerts = ([ok, al]) => {
+    if (current !== "PORTFOLIO" || !$("#pfAlerts")) return;
+    if (!ok) return $("#pfAlerts").innerHTML = `<h2 style="margin-top:0">Alerts on what you own</h2><p class="small notice">${esc(al.detail)}</p>`;
+    const important = al.filter(x => x.level !== "news"), news = al.filter(x => x.level === "news");
+    const row = x => `<div class="alert"><span class="srctag tone-${LEVEL[x.level][0]}">${LEVEL[x.level][1]}</span>
+      <a href="#${esc(x.symbol)}" class="pfGo" data-s="${esc(x.symbol)}"><b>${esc(x.symbol)}</b></a> <span class="muted small">${esc(x.kind)}</span>
+      <div class="small">${x.link && safeUrl(x.link) ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.text)} ↗</a>` : esc(x.text)}</div></div>`;
+    $("#pfAlerts").innerHTML = `<h2 style="margin-top:0">Alerts on what you own</h2>
+      ${important.length ? important.map(row).join("") : `<p class="small muted">Nothing unusual today: no big moves, earnings this fortnight, rating changes or new filings.</p>`}
+      ${news.length ? `<details style="background:transparent"><summary class="small">Latest headlines (${news.length})</summary><div class="body">${news.map(row).join("")}</div></details>` : ""}
+      <p class="small muted" style="margin-bottom:0">Big move: 4%+ in a day for a stock, 2%+ for an ETF.</p>`;
+    $("#pfAlerts").querySelectorAll(".pfGo").forEach(el => el.onclick = e => { e.preventDefault(); go(el.dataset.s); });
+    reopen($("#pfAlerts"));
+  };
+  if (pfAl) paintAlerts(pfAl.v);
+  if ((!pfAl || Date.now() - pfAl.t > 120000) && !pfBusy.al) {  // re-check alerts every 2 minutes
+    pfBusy.al = true;
+    fetch("/api/portfolio/alerts").then(r => r.json().then(d => [r.ok, d])).then(v => { pfAl = { t: v[0] ? Date.now() : Date.now() - 60000, v }; paintAlerts(v); })
+      .catch(() => {}).finally(() => { pfBusy.al = false; });
+  }
+
+  const paintIncome = ([ok, inc]) => {
+    if (current !== "PORTFOLIO" || !$("#pfIncome")) return;
+    if (!ok) return $("#pfIncome").innerHTML = `<h2 style="margin-top:0">Money in, dividends and real return</h2><p class="small notice">${esc(inc.detail)}</p>`;
+    const net = inc.deposits - inc.withdrawals, real = a.totalValue - net;
+    $("#pfIncome").innerHTML = `<h2 style="margin-top:0">Money in, dividends and real return</h2>
+      <div class="grid g4">
+        ${stat("You've put in", m(net), `${m(inc.deposits)} deposited${inc.withdrawals ? `, ${m(inc.withdrawals)} withdrawn` : ""}${inc.first_deposit ? ` since ${new Date(inc.first_deposit).toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : ""}`)}
+        <div class="card"><div class="small muted">${lbl("Real return", "Account value now minus the money you've put in (deposits minus withdrawals). This includes everything: price gains, dividends, interest, fees and currency moves.")}</div>
+          <div style="font-size:22px;font-weight:600;letter-spacing:-.01em">${signed(real)}</div><div class="small ${cls(real)}">${pct(net ? real / net * 100 : null, true)} on your money</div></div>
+        ${stat("Dividends received", m(inc.dividends_total), `${m(inc.dividends_12m)} in the last 12 months`)}
+        ${stat("Interest on cash", m(inc.interest), inc.fees ? `fees ${m(inc.fees)}` : "no fees")}
+      </div>
+      ${inc.dividends_by_holding.length ? `<details style="background:transparent" class="section"><summary class="small">Dividends by holding</summary><div class="body">
+        ${table(inc.dividends_by_holding.map(([n, v]) => ({ n, v })), [["n", "Holding"], ["v", "Received", v => m(v)]])}</div></details>` : ""}
+      ${inc.complete ? "" : `<p class="small muted">Only the most recent history was read; older entries are left out.</p>`}`;
+    reopen($("#pfIncome"));
+  };
+  if (pfInc) paintIncome(pfInc.v);
+  if ((!pfInc || Date.now() - pfInc.t > 3600000) && !pfBusy.inc) {  // history: hourly
+    pfBusy.inc = true;
+    fetch("/api/portfolio/income").then(r => r.json().then(d => [r.ok, d])).then(v => { pfInc = { t: v[0] ? Date.now() : Date.now() - 3540000, v }; paintIncome(v); })
+      .catch(() => {}).finally(() => { pfBusy.inc = false; });
+  }
+  function reopen(root) { root.querySelectorAll("details > summary").forEach(x => { if (openNow.has(x.textContent.split("(")[0].trim())) x.parentElement.open = true; }); }
+  reopen($("#out"));
+  if (silent) scrollTo(0, keepY); else schedulePf();
+}
+
+// ---------- track record (home screen) ----------
+// ---------- New stocks: find stocks / build a diversifying pie ----------
+const PIE_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+const linkTone = v => v == null ? "muted" : v >= 60 ? "bad" : v >= 35 ? "meh" : "good";
+let discTimer = null;
+
+async function showNew(fromHistory) {
+  current = "DISCOVER"; $("#q").value = ""; opts = []; stopPolls(); clearTimeout(discTimer);
+  if (!fromHistory) history.pushState(null, "", "#DISCOVER");
+  $("#out").innerHTML = `<div class="skeleton"><span class="spinner"></span>Measuring how each industry moves with your portfolio…</div>`;
+  const r = await fetch("/api/discover/industries").catch(() => null);
+  if (current !== "DISCOVER") return;
+  if (!r || !r.ok) {
+    const e = r ? await r.json().catch(() => ({})) : {};
+    $("#out").innerHTML = `<div class="card notice">${esc(e.detail || "Couldn't load industries. This page needs your Trading 212 portfolio.")}</div>`;
+    return;
+  }
+  const inds = await r.json();
+  const f = JSON.parse(localStorage.getItem("discForm") || "null") || { amount: 3000, etfs: true, industries: inds.filter(i => (i.link_pct ?? 100) < 50).map(i => i.id) };
+  const row = i => `<label class="ind" ${tip(`<b>${esc(i.label)}</b><div>Moves with your portfolio: ${i.link_pct ?? "—"}%.</div>
+      <div class="g">When your portfolio fell 10%, this industry moved about <b>${i.move_if_down10 ?? "—"}%</b> on average (weekly, last 2 years; compared using the ${esc(i.etf)} ETF). Approximate.</div>`)}>
+      <input type="checkbox" value="${esc(i.id)}" ${f.industries.includes(i.id) ? "checked" : ""}>
+      <span class="nm">${esc(i.label)}<span class="muted small"> · ${i.stocks}</span></span>
+      <span class="lk"><span class="bar"><span class="${linkTone(i.link_pct)}" style="width:${Math.max(0, i.link_pct ?? 0)}%"></span></span><span class="small ${linkTone(i.link_pct)}">${i.link_pct ?? "—"}%</span></span></label>`;
+  $("#out").innerHTML = `
+  <div class="hero"><div><p class="name">New stocks</p><div class="meta">S&amp;P 1500: large, mid and small US companies you don't own yet</div></div></div>
+  <form class="card" id="discF">
+    <div class="disc-top">
+      <label class="q" style="max-width:200px"><span>Amount (A$)</span><input name="amount" type="number" min="0" step="50" value="${esc(f.amount)}"></label>
+      <label class="check"><input type="checkbox" name="etfs" ${f.etfs ? "checked" : ""}> Include ETFs</label>
+    </div>
+    <div class="ai-head" style="margin:18px 0 8px"><h2 style="margin:0">Industries</h2>
+      <span class="small"><a href="#" data-pick="low">Low link only</a> · <a href="#" data-pick="all">All</a> · <a href="#" data-pick="none">None</a></span></div>
+    <div class="ind-head small muted">${"<span><span>Industry · stocks</span><span>Moves with your portfolio</span></span>".repeat(2)}</div>
+    <div class="ind-grid">${inds.map(row).join("")}</div>
+    <div class="disc-actions"><button type="button" class="navbtn" id="discFind">Find stocks</button><button type="button" id="discPie">Build a pie</button>
+      <span class="small muted" id="discMsg"></span></div>
+  </form>
+  <div id="discOut"></div>`;
+  const form = $("#discF");
+  form.querySelectorAll("[data-pick]").forEach(a => a.onclick = e => {
+    e.preventDefault();
+    form.querySelectorAll(".ind input").forEach(c => {
+      const i = inds.find(x => x.id === c.value);
+      c.checked = a.dataset.pick === "all" || (a.dataset.pick === "low" && (i.link_pct ?? 100) < 35);
+    });
+  });
+  const read = mode => ({ mode, amount: +form.amount.value || 0, etfs: form.etfs.checked,
+    industries: [...form.querySelectorAll(".ind input:checked")].map(c => c.value) });
+  const run = async mode => {
+    const body = read(mode);
+    localStorage.setItem("discForm", JSON.stringify(body));
+    if (!body.industries.length) return $("#discMsg").textContent = "Pick at least one industry.";
+    if (mode !== "find" && body.amount < 450) return $("#discMsg").textContent = "Enter an amount of at least A$450.";
+    $("#discMsg").textContent = "";
+    const r = await fetch("/api/discover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) return $("#discMsg").textContent = typeof j.detail === "string" ? j.detail : "Check the amount and industries.";
+    localStorage.setItem("discJob", j.id);
+    pollDisc(j.id);
+  };
+  window.discRun = run;
+  $("#discFind").onclick = () => run("find");
+  $("#discPie").onclick = () => run("pie");
+  const jid = localStorage.getItem("discJob");
+  if (jid) pollDisc(jid, true);
+  else showLastDisc();
+}
+
+async function showLastDisc() {
+  const [pie, find] = await Promise.all(["pie", "find"].map(m => fetch(`/api/discover/last/${m}`).then(r => r.json()).catch(() => null)));
+  if (current !== "DISCOVER") return;
+  const last = [pie, find].filter(Boolean).sort((a, b) => b.date.localeCompare(a.date) || (b.pie ? 1 : 0) - (a.pie ? 1 : 0))[0];  // same time: the pie wins
+  if (last) renderDisc(last, true);
+}
+
+async function pollDisc(id, resuming) {
+  const r = await fetch(`/api/discover/job/${id}`).catch(() => null);
+  if (current !== "DISCOVER") return;
+  if (!r || !r.ok) { localStorage.removeItem("discJob"); return resuming ? showLastDisc() : ($("#discOut").innerHTML = `<div class="card section notice">Lost contact with that run. Start it again.</div>`); }
+  const j = await r.json();
+  if (j.status === "done") { localStorage.removeItem("discJob"); return renderDisc(j.result); }
+  if (j.status === "failed") { localStorage.removeItem("discJob"); return $("#discOut").innerHTML = `<div class="card section notice">${esc(j.error || "The run failed.")}</div>`; }
+  const icon = s => s.status === "done" ? `<span class="good">${IC.check}</span>` : s.status === "running" ? `<span class="spinner sm"></span>`
+    : s.status === "failed" ? `<span class="bad">${IC.x}</span>` : `<span class="muted">${IC.dot}</span>`;
+  $("#discOut").innerHTML = `<div class="card section"><div class="ai-head"><h2 style="margin:0">${j.params.mode === "find" ? "Finding stocks" : "Building a pie"}</h2>
+    <span class="small muted">${Math.floor(j.elapsed / 60)}m ${j.elapsed % 60}s · usually 10–20 min</span></div>
+    ${j.steps.map(s => `<div class="step ${s.status}">${icon(s)} ${esc(s.label)}${s.detail ? ` <span class="small muted">· ${esc(s.detail)}</span>` : ""}</div>`).join("")}</div>`;
+  discTimer = setTimeout(() => pollDisc(id), 3000);
+}
+
+function renderDisc(r, old) {
+  const c = r.currency, A = n => amt(n, c);
+  const ind = id => (r.linkage.find(x => x.id === id) || {}).label;
+  const sym = (s, name) => `<a href="#${esc(s)}" class="discGo" data-s="${esc(s)}"><b>${esc(s)}</b></a><div class="small muted">${esc(name || "")}</div>`;
+  const link = v => `<span class="${linkTone(v)}">${v ?? "—"}%</span>`;
+  const head = `<div class="small muted" style="margin:-4px 0 12px">${old ? "Last run " : ""}${ago(r.date)} · ${r.passed} of ${r.screened} stocks passed the screen
+    ${r.usage ? ` · ${r.usage.calls} AI calls, about US$${r.usage.cost_usd}` : ""}${r.tradable_checked ? " · all available on Trading 212" : ""}</div>`;
+  let pie = "";
+  if (r.no_pie) pie = `<div class="card section notice"><b>No pie this time.</b> ${esc(r.no_pie)}</div>`;
+  if (r.pie) {
+    const im = r.impact || {};
+    const nb = Object.keys(r.brokers || {}).length;
+    const arrow = (a, b, unit = "%") => `${a ?? "—"}${unit} <span class="muted">→</span> <b class="${b < a ? "good" : "bad"}">${b ?? "—"}${unit}</b>`;
+    pie = `<div class="card section"><div class="ai-head"><h2 style="margin:0">Suggested pie: ${A(r.params.amount)}</h2>
+        <span class="small muted">${nb ? `Consensus of ${nb} Opus brokers, from the 3–0 Buys` : esc(r.note || "")}</span></div>
+      <div class="seg">${r.pie.map((s, i) => `<span style="flex:${s.pct};background:${PIE_COLORS[i]}" title="${esc(s.symbol)} ${s.pct}% · ${A(s.amount)}"></span>`).join("")}</div>
+      ${table(r.pie.map((s, i) => ({ ...s, i })), [
+        ["symbol", "Holding", (v, x) => `<div class="pie-sym"><span class="sw" style="background:${PIE_COLORS[x.i]}"></span><div>${sym(v, x.name)}</div></div>`],
+        ["industry", "Industry", v => `<span class="small">${esc(v)}</span>`],
+        ["pct", "Share", v => `${v}%`], ["amount", "Value", v => A(v)],
+        ["link_pct", "Link", v => link(v)],
+        ["brokers", "Brokers", v => `<span class="small">${nb ? `${v} of ${nb}` : "—"}</span>`],
+        ["why", "Why", v => `<span class="small">${esc((v || [])[0] || "")}</span>`]])}
+      <div class="grid g3" style="margin-top:14px">
+        <div class="badge"><div class="k">Tech &amp; AI share of everything you own</div><div class="v">${arrow(im.tech_before_pct, im.tech_after_pct)}</div></div>
+        <div class="badge"><div class="k">Largest holding (${esc(im.top_symbol || "")})</div><div class="v">${arrow(im.top_before_pct, im.top_after_pct)}</div></div>
+        <div class="badge"><div class="k">This pie moves with your portfolio</div><div class="v"><span class="${linkTone(im.pie_link_pct)}">${im.pie_link_pct ?? "—"}%</span></div>
+          <div class="r">If your portfolio fell 10%, the pie moved about ${im.pie_move_if_down10 ?? "—"}%</div></div>
+      </div>
+      ${detail("Each broker's pie", `<div class="grid g3">${Object.entries(r.brokers).map(([k, b]) => `<div><h3>${esc(k)}</h3>
+        <p class="small">${esc(b.summary)}</p>${table(b.pie, [["symbol", "Holding", v => `<b>${esc(v)}</b>`], ["pct", "Share", v => `${v}%`]])}
+        ${(b.left_out || []).length ? `<p class="small" style="margin-top:8px"><b>Left out:</b> ${b.left_out.map(x => `${esc(x.symbol)} (${esc(x.why)})`).join("; ")}</p>` : ""}
+        <p class="small muted" style="margin-top:8px"><b>Risks:</b> ${esc(b.risks)}</p></div>`).join("")}</div>`)}
+      <p class="small muted" style="margin:12px 0 0">Build it in Trading 212 as a pie with these percentages. This app can't place orders.</p></div>`;
+  }
+  const f = r.finalists;
+  const any3 = f.some(x => x.analysis?.unanimous_buy);
+  const call = (v, x) => v && v.call ? `<b class="${VERDICT_TONE[v.call] || "meh"}">${esc(v.call)}</b> <span class="muted">${esc(v.score)}</span>${v.unanimous_buy ? `<div class="small good">3 of 3 say buy</div>` : ""}`
+    : x.research?.verdict ? `<span class="small muted">${esc(x.research.verdict)} (old run)</span>` : `<span class="small muted">${esc(v?.error ? "failed" : "—")}</span>`;
+  const splitBtn = r.pie || !any3 ? "" : `<span style="display:flex;gap:8px;align-items:center"><span class="small muted">Uses the amount above</span><button type="button" id="discSplit">Split into a pie</button></span>`;
+  const fin = `<div class="card section"><div class="ai-head" style="margin-bottom:12px"><h2 style="margin:0">Finalists</h2>${splitBtn}</div>${r.pie ? "" : head}
+    ${table(f, [["symbol", "Stock", (v, x) => sym(v, x.name)], ["industry", "Industry", v => `<span class="small">${esc(v)}</span>`],
+      ["analysis", "Should I buy?", call],
+      ["moves_with_portfolio_pct", "Link", v => link(v)], ["upside_to_median_target_pct", "Upside", v => v == null ? "—" : pct(v, true)],
+      ["analysis", "Summary", (v, x) => v?.file ? `<span class="small">${esc(Object.values(v.brokers || {})[0]?.headline || "")}</span>
+        <div><a href="#" class="discFull small" data-s="${esc(x.symbol)}" data-f="${esc(v.file)}">Full analysis</a></div>` : `<span class="small muted">${esc(v?.error || "")}</span>`]])}
+    ${detail(`Everything screened (${r.candidates.length})`, `<p class="small">${esc(r.why_these)}</p>${table(r.candidates, [["symbol", "Stock", (v, x) => sym(v, x.name)],
+      ["industry", "Industry", v => `<span class="small">${esc(v)}</span>`], ["score", "Score", v => v ?? "—"], ["moves_with_portfolio_pct", "Link", v => link(v)],
+      ["note", "Screener note", v => v ? `<span class="small">${esc(v.note)}${v.red_flag ? ` <span class="meh">${esc(v.red_flag)}</span>` : ""}</span>` : ""]])}`)}
+    <p class="small muted" style="margin:12px 0 0">Only finalists with a 3–0 Buy can go into a pie.</p></div>`;
+  $("#discOut").innerHTML = (r.pie || r.no_pie ? `<div class="section">${head}</div>` : "") + pie + fin;
+  const sp = $("#discSplit");
+  if (sp) sp.onclick = () => window.discRun && window.discRun("split");
+  $("#discOut").querySelectorAll(".discFull").forEach(a => a.onclick = e => { e.preventDefault(); openSaved = { sym: a.dataset.s, file: a.dataset.f }; go(a.dataset.s); });
+  $("#discOut").querySelectorAll(".discGo").forEach(el => el.onclick = e => { e.preventDefault(); go(el.dataset.s); });
+}
+
+async function showHome() {
+  const hist = await fetch("/api/deep-history").then(r => r.json()).catch(() => []);
+  if (current || !hist.length) return;
+  $("#out").innerHTML = `<div class="skeleton" style="padding-bottom:10px">Type a ticker to get started.</div>
+    <div class="card section"><h2 style="margin-top:0">Past in-depth analyses: how the calls have done</h2>
+    
+    ${table(hist.map(h => ({ ...h, change: h.price_now && h.price ? (h.price_now / h.price - 1) * 100 : null })), [
+      ["date", "Date", v => new Date(v).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" })],
+      ["symbol", "Stock", (v, h) => `<a href="#" class="histOpen" data-s="${esc(v)}" data-f="${esc(h.file)}">${esc(v)}</a>`],
+      ["call", "Verdict", (v, h) => `<span class="${VERDICT_TONE[v] || "meh"}">${esc(v)}</span> <span class="muted">${esc(h.score)}</span>`],
+      ["price", "Price then", usd], ["price_now", "Price now", usd],
+      ["change", "Since", v => v == null ? "—" : `<span class="${v >= 0 ? "up" : "down"}">${pct(v, true)}</span>`]])}</div>`;
+  $("#out").querySelectorAll(".histOpen").forEach(a => a.onclick = e => { e.preventDefault(); openSaved = { sym: a.dataset.s, file: a.dataset.f }; go(a.dataset.s); });
+}
+
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : null;
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const LIKELY = { "more likely": "good", "possible": "ok", "less likely": "muted" };
+async function loadAI(sym, refresh) {
+  $("#ai").innerHTML = `<div class="card ai-loading"><span class="spinner"></span><b>Claude is researching ${esc(sym)}</b>
+    <div class="small muted" style="margin-top:4px">Reading the numbers and recent news (30–90 s).</div></div>`;
+  const r = await fetch(`/api/overview/${sym}${refresh ? "?refresh=true" : ""}`).catch(() => null);
+  if (current !== sym) return;
+  if (!r || !r.ok) {
+    const e = r ? await r.json().catch(() => ({})) : {};
+    $("#ai").innerHTML = `<div class="card notice"><b>AI overview unavailable.</b> ${esc(e.detail || "The server didn't respond.")} <a href="#" id="regen">Try again</a></div>`;
+    $("#regen").onclick = ev => { ev.preventDefault(); loadAI(sym, true); };
+    return;
+  }
+  const s = await r.json();
+  const badge = (k, b) => `<div class="badge"><div class="k">${k}</div><div class="v ${TONE[b.label] || "meh"}">${esc(b.label)}</div><div class="r">${esc(b.reason)}</div></div>`;
+  const arrow = { up: "↑", down: "↓", either: "↕", mixed: "↕" };
+  const TYPE_LABEL = { primary: "official source", "major outlet": "major outlet", specialist: "specialist", other: "other source" };
+  const src = (u, f = {}) => safeUrl(u) ? `<div class="srcline"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(f.source_name || host(u))} ↗</a>
+      <span class="srctag ${f.source_type === "other" ? "weak" : ""}">${esc(TYPE_LABEL[f.source_type] || host(u))}</span>
+      ${f.confirmed ? `<span class="srctag good">confirmed by 2+ sources</span>` : ""}</div>` : "";
+  const o = s.outlook || {};
+  $("#ai").innerHTML = `
+  <div class="card ai">
+    <div class="ai-head"><h2 style="margin:0">AI overview</h2>
+      <span class="small muted">Written by Claude ${ago(s.generated_at)} · <a href="#" id="regen">Refresh</a></span></div>
+    <p class="oneliner" style="margin:10px 0 14px">${esc(s.one_liner)}</p>
+    <div class="bottom-line"><div class="k">The bottom line</div>${esc(s.bottom_line)}</div>
+    <div class="grid g4 section">${badge("Business health", s.health)}${badge("Valuation", s.valuation)}${badge("Momentum", s.momentum)}${badge("Mood", s.sentiment)}</div>
+
+    <div class="grid g2 section">
+      <div><h3>What it is</h3><p class="small">${esc(s.what_it_is)}</p></div>
+      <div><h3>How it makes money</h3><p class="small">${esc(s.how_it_makes_money)}</p></div>
+    </div>
+    <h3>How it's been doing</h3><p class="small">${esc(s.recent_performance)}</p>
+
+    <h3 class="section">What's been moving the price</h3>
+    ${(s.price_drivers || []).map(f => `<div class="factor"><div class="arrow ${f.effect}">${arrow[f.effect] || "↕"}</div>
+      <div><b>${esc(f.event)}</b> <span class="when">· ${esc(f.date)}</span><div class="small">${esc(f.explanation)}</div>${src(f.source_url, f)}</div></div>`).join("")}
+
+    <h3 class="section">What to expect</h3>
+    <p class="small" style="margin-top:0">${esc(o.summary)}</p>
+    <div class="grid g3">${(o.scenarios || []).map(sc => `<div class="badge">
+      <div class="k">${esc(sc.name)} <span class="tone-${LIKELY[sc.likelihood] || "muted"}" style="text-transform:none;letter-spacing:0">· ${esc(sc.likelihood)}</span></div>
+      <div class="v" style="font-size:16px">${esc(sc.rough_price_range)}</div><div class="r">${esc(sc.what_happens)}</div></div>`).join("")}</div>
+    <p class="small"><b>What analysts expect:</b> ${esc(o.analyst_view)}</p>
+
+    <div class="grid g2 section">
+      <div><h3 class="good">Why it could do well</h3><ul class="clean small">${(s.bull_case || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div><h3 class="bad">Risks</h3><ul class="clean small">${(s.bear_case || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+    </div>
+
+    <h3 class="section">Coming up</h3>
+    ${(s.upcoming_catalysts || []).map(f => `<div class="factor"><div class="arrow ${f.direction}">${arrow[f.direction]}</div>
+      <div><b>${esc(f.what)}</b> <span class="when">· ${esc(f.when)}</span><div class="small">${esc(f.why)}</div></div></div>`).join("")}
+
+    <div class="grid g2 section">
+      <div><h3>If you're holding long term</h3><p class="small" style="margin:0">${esc(s.long_term_view)}</p></div>
+      <div><h3>If you're trading short term</h3><p class="small" style="margin:0">${esc(s.short_term_view)}</p></div>
+    </div>
+    ${s.data_warnings?.length ? `<div class="notice small section"><b>Data warnings spotted by the AI:</b><ul class="clean">${s.data_warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+    ${s.sources?.length ? `<details class="section" style="background:transparent"><summary class="small">Sources used (${s.sources.length})</summary><div class="body">
+      ${s.sources.filter(x => safeUrl(x.url)).map(x => `<div class="srcline" style="margin:6px 0"><span class="srctag ${x.type === "other" ? "weak" : ""}">${esc(TYPE_LABEL[x.type] || x.type)}</span>
+        <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="muted small">· ${esc(x.publisher)}</span></div>`).join("")}</div></details>` : ""}
+    
+  </div>`;
+  $("#regen").onclick = e => { e.preventDefault(); loadAI(sym, true); };
+  if (s.jargon?.length) $("#glossary").innerHTML = detail("Jargon explained", `<table class="kv">${s.jargon.map(j => `<tr><td>${esc(j.term)}</td><td>${esc(j.meaning)}</td></tr>`).join("")}</table>`);
+}
+
+recent();
+if (location.hash.length > 1) go(location.hash.slice(1).toUpperCase(), true); else showHome();
+</script>
+</body>
+</html>

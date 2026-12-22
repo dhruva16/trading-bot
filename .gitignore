@@ -1,0 +1,12 @@
+.venv/
+.env
+__pycache__/
+cache/
+.DS_Store
+*.pyc
+
+# Personal: kept on this Mac only, never pushed
+results/
+pie-run-report.md
+CONDOM-REPORT.md
+.impeccable/hook.cache.json
