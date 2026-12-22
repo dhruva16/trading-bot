@@ -99,6 +99,70 @@ def test_short_verdicts():
     assert "{" not in m["broker"].format(style="x", currency="AUD", rubric=m["rubric"])
 
 
+def test_claude2_is_used_only_when_claude1_cannot_run():
+    import ai
+    real, backup, calls = ai._run_claude, ai.BACKUP_CONFIG, []
+
+    def fake(error):
+        def run(*args, env=None):
+            calls.append(env and env["CLAUDE_CONFIG_DIR"])
+            if env is None:
+                raise ai.AIUnavailable(error)
+            return {"ok": True}
+        return run
+    try:
+        ai.BACKUP_CONFIG = Path(__file__).parent  # any folder that exists
+        for error in ("Claude Code error: You've hit your limit", "Claude Code error: Not logged in"):
+            calls.clear()
+            ai._run_claude = fake(error)
+            assert ai._claude("p", {}, "s") == {"ok": True}
+            assert calls == [None, str(ai.BACKUP_CONFIG)]
+        calls.clear()
+        ai._run_claude = fake("Claude took too long to answer. Try again.")
+        try:
+            ai._claude("p", {}, "s")
+            raise AssertionError("a timeout should not switch accounts")
+        except ai.AIUnavailable:
+            assert calls == [None]
+    finally:
+        ai._run_claude, ai.BACKUP_CONFIG = real, backup
+
+
+def test_value_dcf_and_ranks():
+    import value
+    ev = value.dcf_ev(100, 0.08, 0.09)
+    assert value.dcf_ev(100, 0.12, 0.09) > ev > value.dcf_ev(100, 0.08, 0.11)   # more growth up, higher discount rate down
+    assert abs(value.implied_growth(100, ev, 0.09) - 0.08) < 1e-6                 # reverse DCF recovers the growth rate
+    peers = [10, 12, 14, 16, 18, 20]
+    assert value.pct_rank(10, peers, value.LOW) > value.pct_rank(20, peers, value.LOW)   # lower P/E ranks cheaper
+    assert value.pct_rank(None, peers, value.LOW) is None and value.pct_rank(10, peers[:3], value.LOW) is None
+    assert value.is_financial({"sector": "Financials", "sub": "Diversified Banks"})
+    assert not value.is_financial({"sector": "Financials", "sub": "Transaction & Payment Processing Services"})
+
+
+def test_value_alert_fires_once_and_rearms():
+    from datetime import date
+    sent_msgs = []
+    real = notify.send
+    notify.send = lambda title, msg, **k: sent_msgs.append((title, msg))
+    try:
+        st = {}
+        rev = {"CRM": {"date": "2026-12-23", "review": {"look_price": 130, "fair_low": 145, "fair_high": 210, "trap_risk": "high"}}}
+        day = date(2026, 12, 24)
+        notify.value_alerts(st, rev, {"CRM": 140}, day)
+        assert sent_msgs == []                                  # above the price: nothing
+        notify.value_alerts(st, rev, {"CRM": 128}, day)
+        notify.value_alerts(st, rev, {"CRM": 125}, day)
+        assert len(sent_msgs) == 1 and "$" not in sent_msgs[0][1]  # once, and no money amounts
+        notify.value_alerts(st, rev, {"CRM": 140}, day)         # back 5%+ above: re-armed
+        notify.value_alerts(st, rev, {"CRM": 129}, day)
+        assert len(sent_msgs) == 2
+        notify.value_alerts({}, rev, {"CRM": 100}, date(2027, 3, 1))
+        assert len(sent_msgs) == 2                              # a review older than 45 days stays quiet
+    finally:
+        notify.send = real
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

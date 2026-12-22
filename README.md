@@ -203,3 +203,16 @@ The server only answers this Mac's own pages: requests with another host name, o
 - `deep.py`: the in-depth analysis team (prompts, flow, vote, track record)
 - `app.py`: the web server and caching
 - `static/index.html`: the whole page
+
+## Finding underpriced stocks (three layers)
+
+1. **`value.py`** (free, no AI): scores every S&P 500 stock 0-100 from Yahoo financial statements on valuation (35%),
+   intrinsic value (25%), quality (25%) and sentiment (15%), ranked against its sector, with Piotroski, Altman Z,
+   leverage and interest-cover vetoes. No analyst price targets. `python value.py`; statements are cached a week.
+2. **`review.py`** (AI, monthly): checks the top 100 scores plus the watchlist for traps the formula can't see and sets a
+   fair-value range and look-into-it price per stock. Uses Sonnet (the first run, 23 Dec 2026, used Opus). Reviews are
+   cached 30 days. `python review.py`.
+3. **Alerts** (`notify.py`, every 15 minutes): one phone alert when a reviewed stock drops below its look-into-it price,
+   re-armed when it is 5% back above; reviews older than 45 days stop alerting. The alert says "look into it", never buy.
+
+Results go to `results/value/` (kept off Git).

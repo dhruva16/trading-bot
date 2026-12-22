@@ -36,6 +36,9 @@ EARNINGS_NOTICE_DAYS = 7
 SLOW_EVERY_S = 3600                 # news, earnings and analyst checks: hourly
 QUIET = (22, 7)                     # local hours when only urgent alerts make a sound
 DIGEST_HOUR = 8                     # morning summary, local time (after the US close)
+REVIEWS = ROOT / "cache" / "value" / "reviews.json"   # Layer 2 look-into-it prices (review.py)
+VALUE_EVERY_S = 900                 # check the ~120 reviewed stocks every 15 minutes, in one batch request
+REVIEW_MAX_AGE_DAYS = 45            # older reviews stop alerting until review.py is rerun
 
 DRY = "--dry" in sys.argv
 
@@ -173,6 +176,39 @@ def check_orders(st):
     st["order_ids"] = (ids + [x for x in seen if x not in ids])[:100]
 
 
+def value_alerts(st, reviews, prices, today=None):
+    """Alert once when a reviewed stock falls below its look-into-it price; re-arm when it is 5% back above.
+    Percentages only in the message, never prices or money."""
+    sent = st.setdefault("sent", {})
+    today = today or datetime.now().date()
+    for sym, x in reviews.items():
+        v, last = x.get("review") or {}, prices.get(sym)
+        look = v.get("look_price")
+        if not look or not last or (today - datetime.fromisoformat(x["date"]).date()).days > REVIEW_MAX_AGE_DAYS:
+            continue
+        key = f"value:{sym}:{x['date']}"
+        if last < look and key not in sent:
+            mid = (v["fair_low"] + v["fair_high"]) / 2
+            send(f"{sym} below its look-into-it price",
+                 f"{sym} is {(1 - last / look) * 100:.1f}% below the look-into-it price from the {x['date']} review, "
+                 f"{(1 - last / mid) * 100:.0f}% under the middle of its fair-value range. Trap risk: {v.get('trap_risk')}. "
+                 "Look into it: run Should I buy? on the dashboard before deciding anything.",
+                 priority=4, tags=["mag"])
+            sent[key] = time.time()
+        elif last > look * 1.05:
+            sent.pop(key, None)
+
+
+def check_value(st):
+    if not REVIEWS.exists():
+        return
+    reviews = json.loads(REVIEWS.read_text())
+    syms = sorted(reviews)
+    df = yf.download(syms, period="5d", auto_adjust=False, progress=False, threads=True)["Close"]
+    prices = {s: float(df[s].dropna().iloc[-1]) for s in syms if s in df and not df[s].dropna().empty}
+    value_alerts(st, reviews, prices)
+
+
 # ---------- slow checks, hourly ----------
 
 NEWS_SCHEMA = {"type": "object", "properties": {"major": {"type": "array", "items": {
@@ -300,13 +336,16 @@ def main():
     rows = pf["positions"]
     _safe(check_moves, st, rows)
     _safe(check_orders, st)
+    if time.time() - st.get("last_value", 0) >= VALUE_EVERY_S or DRY:
+        _safe(check_value, st)
+        st["last_value"] = time.time()
     if time.time() - st.get("last_slow", 0) >= SLOW_EVERY_S or DRY:
         stocks = check_slow(st, rows)
         st["last_slow"] = time.time()
         _safe(digest, st, rows, stocks)
     cutoff = time.time() - 30 * 86400  # forget old keys
     for k in ("sent", "news_seen"):
-        st[k] = {a: b for a, b in st.get(k, {}).items() if b > cutoff or k == "sent" and a.startswith(("below:", "pfdrop:"))}
+        st[k] = {a: b for a, b in st.get(k, {}).items() if b > cutoff or k == "sent" and a.startswith(("below:", "pfdrop:", "value:"))}
     if not DRY:
         STATE.write_text(json.dumps(st))
 

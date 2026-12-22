@@ -8,6 +8,7 @@ Results are cached on disk, so each ticker is generated at most once per CACHE_H
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -124,8 +125,23 @@ OVERVIEW_SCHEMA = {
 }
 
 
+BACKUP_CONFIG = Path.home() / ".claude-account2"  # Claude 2's login
+
+
 def _claude(prompt: str, schema: dict, system: str, tools: str = "WebSearch,WebFetch",
             model: str | None = None, timeout: int = TIMEOUT_S, meta: dict | None = None) -> dict:
+    """Run on Claude 1; if it is signed out or out of usage, run the same thing on Claude 2."""
+    args = (prompt, schema, system, tools, model, timeout, meta)
+    try:
+        return _run_claude(*args)
+    except AIUnavailable as e:
+        if not BACKUP_CONFIG.is_dir() or not re.search(r"limit|usage|log(ged)? ?in|signed in|auth", str(e), re.I):
+            raise
+        print(f"Claude 1 unavailable ({str(e)[:120]}), retrying on Claude 2")
+        return _run_claude(*args, env={**os.environ, "CLAUDE_CONFIG_DIR": str(BACKUP_CONFIG)})
+
+
+def _run_claude(prompt, schema, system, tools, model, timeout, meta, env=None) -> dict:
     exe = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
     if not Path(exe).exists():
         raise AIUnavailable("Claude Code isn't installed on this Mac.")
@@ -134,7 +150,7 @@ def _claude(prompt: str, schema: dict, system: str, tools: str = "WebSearch,WebF
            "--json-schema", json.dumps(schema), "--append-system-prompt", system,
            "--tools", tools, "--allowedTools", tools]
     try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=WORK_DIR)
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=WORK_DIR, env=env)
     except subprocess.TimeoutExpired:
         raise AIUnavailable("Claude took too long to answer. Try again.")
     try:
