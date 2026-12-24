@@ -14,6 +14,7 @@ the bears for trimming or selling, and the brokers decide Add / Hold / Trim / Se
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -22,8 +23,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 import ai
+import value
 
-RESEARCH_MODEL = os.getenv("DEEP_RESEARCH_MODEL", "sonnet")
+RESEARCH_MODEL = os.getenv("DEEP_RESEARCH_MODEL", "opus")
 BROKER_MODEL = os.getenv("DEEP_BROKER_MODEL", "opus")
 DEEP_DIR = ai.CACHE_DIR / "deep"
 HISTORY = ai.CACHE_DIR / "deep-history.json"
@@ -167,6 +169,12 @@ crypto sites or social posts as evidence. Never invent a URL; for facts from the
 - Every point must rest on a number from the fact pack or a dated fact with a source. Words like "strong moat", \
 "experienced management" or "tailwinds" are not evidence on their own: say which number or event shows it, or \
 leave the point out.
+- "valuation_scan" ranks this stock's ratios against S&P 500 stocks in its sector and its own past years, with a DCF, \
+reverse DCF and health checks. Use it to say whether the stock is cheap or dear for its sector and why, and question \
+it where the business explains the numbers (peak-cycle earnings, one-offs). "earlier_screen_points_to_check" are leads \
+to verify, not conclusions.
+- Analyst price targets are left out on purpose: don't look them up or use them as evidence. Analysts' earnings \
+estimates and ratings are fine.
 - Be concrete: numbers, dates, prices. Plain English; explain jargon in brackets.
 - Be brief. Quality beats quantity.
 - Leave tax out entirely: no capital gains tax, CGT discount, holding-period or tax-loss points. The investor handles tax separately."""
@@ -186,7 +194,7 @@ RESEARCHERS = {
                "the business: competition, disruption, customer concentration, debt, margins, regulation, "
                "geopolitics, management."),
     "bear_b": ("Bear B", "Make the strongest honest case that the PRICE is wrong or the timing is bad: overvalued, "
-               "too much optimism priced in, stale analyst targets, weak trend, near-term events that could "
+               "too much optimism priced in (see the reverse DCF), weak trend, near-term events that could "
                "push it down."),
 }
 
@@ -408,9 +416,9 @@ def _key(symbol, p, pf=None):
     sig = sorted((h["symbol"], round(h["weight"] / 5)) for h in pf["positions"]) if pf else None
     mode = p.get("mode", "buy")
     raw = json.dumps([symbol, p["amount"], p["currency"], p["horizon"], p["drop"], sig] + ([mode] if mode != "buy" else [])
-                     + ([p["broker_model"]] if p.get("broker_model", BROKER_MODEL) != BROKER_MODEL else [])
-                     + ([p["research_model"]] if p.get("research_model", RESEARCH_MODEL) != RESEARCH_MODEL else [])
-                     + (["lump_sum"] if p.get("lump_sum") else []))
+                     + [p.get("research_model", RESEARCH_MODEL), p.get("broker_model", BROKER_MODEL)]
+                     + (["lump_sum"] if p.get("lump_sum") else [])
+                     + ([p["outlook"]] if p.get("outlook") else []))
     return f"{mode + '-' if mode != 'buy' else ''}{symbol}-{hashlib.sha1(raw.encode()).hexdigest()[:10]}"
 
 
@@ -446,7 +454,7 @@ def _step(jid, sid, status, **extra):
             s.update(status=status, **extra)
 
 
-def _call(jid, sid, prompt, schema, system, tools, model, timeout=600):
+def _call(jid, sid, prompt, schema, system, tools, model, timeout=1200):
     """Run one agent, recording progress and usage. Returns None if it fails (the team carries on)."""
     _step(jid, sid, "running", t0=time.time())
     meta = {}
@@ -463,8 +471,41 @@ def _step_t0(jid, sid):
     return next(s.get("t0", time.time()) for s in _jobs[jid]["steps"] if s["id"] == sid)
 
 
+_TARGET_NEWS = re.compile(r"price target|\btarget (to|of|at|from)\b|(lifts|raises|cuts|lowers|boosts|trims|sets|hikes) (its |the )?(price )?target", re.I)
+
+
+def _no_price_targets(stock):
+    """Analyst PRICE targets are left out on purpose (they're often far off). Ratings and earnings estimates stay."""
+    s = dict(stock)
+    if isinstance(s.get("analysts"), dict):
+        s["analysts"] = {k: v for k, v in s["analysts"].items() if not k.startswith("target")}
+    if isinstance(s.get("analyst_detail"), dict):
+        ad = {k: v for k, v in s["analyst_detail"].items() if k not in ("price_targets", "target_check")}
+        ad["recent_rating_changes"] = [{k: v for k, v in c.items() if "pricetarget" not in k.lower()}
+                                       for c in ad.get("recent_rating_changes") or []]
+        s["analyst_detail"] = ad
+    s["news"] = [n for n in s.get("news") or [] if not _TARGET_NEWS.search(f"{n.get('title')} {n.get('summary')}")]
+    return s
+
+
+def _broker_numbers(stock, pack):
+    """The figures brokers see directly, besides the fact-checked brief: no analyst price targets, plus the valuation scan."""
+    clean = _no_price_targets(stock)
+    nums = {k: clean.get(k) for k in ("price", "valuation", "technicals", "analysts")}
+    scan = json.loads(pack).get("valuation_scan")
+    return {**nums, "valuation_scan": scan} if scan else nums
+
+
 def _fact_pack(stock):
-    pack = {k: v for k, v in stock.items() if k not in ("fetched_at", "reddit")}
+    pack = {k: v for k, v in _no_price_targets(stock).items() if k not in ("fetched_at", "reddit")}
+    if not stock.get("is_fund"):
+        price = (stock.get("price") or {}).get("currentPrice") or (stock.get("price") or {}).get("regularMarketPrice")
+        scan = _safe(value.for_stock, stock["symbol"], price)
+        if scan:
+            pack["valuation_scan"] = scan
+        pts = _safe(value.review_points, stock["symbol"])
+        if pts:
+            pack["earlier_screen_points_to_check"] = pts
     ov = ai.CACHE_DIR / f"{stock['symbol']}-overview.json"
     if ov.exists():  # today's AI overview, if there is one, as extra context
         o = json.loads(ov.read_text())
@@ -556,6 +597,9 @@ def _run(jid, symbol, p, stock, path, pf=None, sector_of=None):
         broker_extra = PORTFOLIO.format(currency=ctx["currency"], context=_j(ctx)) if ctx else ""
         pack = _fact_pack(stock)
         head = f"Stock: {name} ({symbol}). Current price: ${price}.\n\nFact pack (JSON):\n{pack}"
+        outlook = (f"\n\nLong-range outlook for the industry and this company (researched separately today; opinion plus "
+                   f"sourced facts, so challenge it and check what you rely on):\n{_j(p['outlook'])}") if p.get("outlook") else ""
+        head += outlook
         if mode == "hold":  # everyone needs the position, not only the brokers
             head += f"\n\nThe investor's position and portfolio (values in {ctx['currency']}):\n{_j(ctx)}"
             news = _daily_news(symbol)
@@ -583,7 +627,7 @@ def _run(jid, symbol, p, stock, path, pf=None, sector_of=None):
             prompt = (f"Stock: {name} ({symbol}), price ${price}.\n\nYour side's cases:\n{_j(own)}\n\n"
                       f"The other side's cases:\n{_j(other)}")
             return _call(jid, f"rebut_{side}", prompt, REBUTTAL_SCHEMA, system + REBUTTAL.format(side=side),
-                         "", rm, timeout=400)
+                         "", rm, timeout=900)
         with ThreadPoolExecutor(2) as ex:
             fb, fr = ex.submit(rebut, "bull", bulls, bears), ex.submit(rebut, "bear", bears, bulls)
             debate = {"bull_reply": fb.result(), "bear_reply": fr.result()}
@@ -594,7 +638,7 @@ def _run(jid, symbol, p, stock, path, pf=None, sector_of=None):
         brief = _call(jid, "factcheck", fc_prompt, FACTCHECK_SCHEMA, system + FACTCHECK, WEB, rm)
 
         # 5. brokers, independently
-        key_numbers = {k: stock.get(k) for k in ("price", "valuation", "technicals", "analysts")}
+        key_numbers = _broker_numbers(stock, pack)
         neutral_short = research["neutral"] and {k: research["neutral"][k] for k in
                                                  ("fair_value", "scenarios_12m", "realistic_worst_fall_pct", "timing")}
         if brief:
@@ -602,11 +646,11 @@ def _run(jid, symbol, p, stock, path, pf=None, sector_of=None):
         else:  # fact-checker failed: fall back to the raw cases
             material = f"Research cases (not fact-checked):\n{_j(bulls | bears)}\n\nDebate:\n{_j(debate)}"
         b_prompt = (f"Stock: {name} ({symbol}), price ${price}.\n\n{material}\n\n"
-                    f"Neutral analyst's numbers:\n{_j(neutral_short)}\n\nKey figures:\n{json.dumps(key_numbers, default=str)}")
+                    f"Neutral analyst's numbers:\n{_j(neutral_short)}\n\nKey figures:\n{json.dumps(key_numbers, default=str)}{outlook}")
         with ThreadPoolExecutor(3) as ex:
             bf = {k: ex.submit(_call, jid, f"broker_{k}", b_prompt, M["schema"],
                                system + M["broker"].format(style=st, currency=ctx["currency"] if ctx else p["currency"], rubric=M["rubric"]) + broker_extra,
-                               "", p.get("broker_model", BROKER_MODEL), 400)
+                               "", p.get("broker_model", BROKER_MODEL), 900)
                   for k, (_, st) in BROKERS.items()}
             brokers = {k: f.result() for k, f in bf.items()}
         votes = {k: v for k, v in brokers.items() if v}

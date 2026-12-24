@@ -164,7 +164,7 @@ def check(row, pf, frequency, force=False):
     last = next((e for e in hist if not e.get("quiet")), None)
     if last and not force and frequency == "weekly" and _age_days(last["date"]) < WEEKLY_DAYS:
         return f"{sym}: weekly, not due"
-    stock = get_stock(sym)
+    stock = deep._no_price_targets(get_stock(sym))   # analyst price targets left out on purpose
     price = _price(stock)
     now = datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -182,6 +182,9 @@ def check(row, pf, frequency, force=False):
     system = BASE.format(today=date.today().isoformat())
     data = {k: stock.get(k) for k in ("price", "valuation", "technicals", "analysts", "calendar")}
     data["recent_rating_changes"] = ((stock.get("analyst_detail") or {}).get("recent_rating_changes") or [])[:8]
+    scan = deep._safe(deep.value.for_stock, sym, price)
+    if scan:
+        data["valuation_scan"] = scan
     data["headlines"] = [{k: n.get(k) for k in ("title", "publisher", "published", "url")} for n in (stock.get("news") or [])[:10]]
     head = f"Stock: {name} ({sym}). Price now: ${price}.\n\nData (JSON):\n{json.dumps(data, default=str, separators=(',', ':'))}"
 

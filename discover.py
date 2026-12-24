@@ -425,8 +425,8 @@ BROKERS = {
 }
 PIE = """
 {style}
-Every candidate below got a unanimous Buy from a full analysis (two bulls, two bears, a neutral analyst, a fact-check
-and three brokers). Take a second look, comparing them side by side: decide which belong in a pie (a set of
+{who} from a full analysis (two bulls, two bears, a neutral analyst, a fact-check
+and three brokers); each candidate's broker votes are in its analysis. Take a second look, comparing them side by side: decide which belong in a pie (a set of
 investments bought together, by percentage) for {amount} of new money, and how to split it. You may leave a candidate
 out if it is clearly weaker than the rest; say why. Rules: whole percents summing to 100; no slice under {min_slice}
 (so at most {max_slices} slices); with 3 or more slices, none over 35%; spread across different industries.{extra}"""
@@ -468,7 +468,7 @@ def _step(jid, sid, status, **extra):
 
 def _call(usage, prompt, schema, system, tools, model):
     meta = {}
-    out = ai._claude(prompt, schema, system, tools=tools, model=model, timeout=600, meta=meta)
+    out = ai._claude(prompt, schema, system, tools=tools, model=model, timeout=900, meta=meta)
     usage.append(meta)
     return out
 
@@ -478,14 +478,14 @@ FULL_MODEL = "sonnet"   # researchers and brokers of each finalist's full analys
 
 
 def _analyse(sym, p, per_stock, stop):
-    """The full "Should I buy?" analysis (deep.py), with Sonnet brokers and without the portfolio.
+    """The full "Should I buy?" analysis (deep.py), with every agent on FULL_MODEL and without the portfolio.
     Reuses a saved analysis from the last 24 hours. Saved to the track record like any other analysis."""
     if stop.is_set():
         return {"error": "Skipped: Claude plan usage limit reached."}
     short_term = p.get("term") == "short"
     params = {"amount": per_stock, "currency": p["currency"], "horizon": "short" if short_term else p.get("horizon", "long"),
               "drop": p.get("drop", 25), "lump_sum": bool(p.get("lump_sum")),
-              "mode": "buy", "broker_model": FULL_MODEL}
+              "mode": "buy", "research_model": FULL_MODEL, "broker_model": FULL_MODEL}
     try:
         j = deep.start(sym, params, data.get_stock(sym), False, None, None)
         while j and j["status"] == "running":
@@ -512,6 +512,7 @@ def _summary(r, file, cached):
     neutral = (r.get("research") or {}).get("neutral") or {}
     return {"call": r["verdict"]["call"], "score": r["verdict"]["score"], "file": file, "cached": cached,
             "unanimous_buy": len(votes) == 3 and all(v in BUY_CALLS for v in votes),
+            "buy_votes": sum(v in BUY_CALLS for v in votes),
             "brokers": {k: {f: x.get(f) for f in ("style", "verdict", "confidence", "headline", "reasoning", "strongest_counterargument",
                                                  "fair_value_view")} for k, x in b.items()},
             "valuation": brief.get("valuation"), "risk": brief.get("risk"),
@@ -612,9 +613,13 @@ def _run(jid, pf, p):
         _step(jid, "notes", "running")
         pool = sc["shortlist"] + sc["etfs"]
         by = {c["symbol"]: c for c in pool}
-        notes = _call(usage, f"Shortlist:\n{deep._j([_for_agents(c) for c in pool])}",
-                      NOTES_SCHEMA, system + (NOTES_SHORT.format(drop=p.get("drop", 25)) if short_term else NOTES), "", p.get("picker") or ("sonnet" if short_term else "haiku"))
-        finals = [s.upper() for s in notes["finalists"] if s.upper() in by][:8] or [c["symbol"] for c in pool[:6]]
+        if p.get("analyse_all"):  # every candidate gets the full team; the screener is skipped
+            notes = {"notes": [], "why_these": f"All {len(pool)} candidates were analysed in full (no screener)."}
+            finals = [c["symbol"] for c in pool][:15]
+        else:
+            notes = _call(usage, f"Shortlist:\n{deep._j([_for_agents(c) for c in pool])}",
+                          NOTES_SCHEMA, system + (NOTES_SHORT.format(drop=p.get("drop", 25)) if short_term else NOTES), "", p.get("picker") or ("sonnet" if short_term else "haiku"))
+            finals = [s.upper() for s in notes["finalists"] if s.upper() in by][:8] or [c["symbol"] for c in pool[:6]]
         _step(jid, "notes", "done", detail=f"{len(finals)} finalists")
 
         res = _analyse_all(jid, finals, p)
@@ -649,23 +654,25 @@ def _run(jid, pf, p):
 
 def _pie(usage, system, p, pf, finalists):
     """Opus brokers take a second look at the unanimous Buys, each proposes a split; the consensus is computed in code."""
-    eligible = [f for f in finalists if (f.get("analysis") or {}).get("unanimous_buy")]
+    need = p.get("min_buy_votes", 3)   # 3 = unanimous; 2 = ruled out only if two of the three brokers say don't buy
+    votes = lambda f: (f.get("analysis") or {}).get("buy_votes", 3 if (f.get("analysis") or {}).get("unanimous_buy") else 0)
+    eligible = [f for f in finalists if votes(f) >= need]
     if not eligible:
-        return {"pie": None, "no_pie": "No finalist got a unanimous (3–0) Buy, so there's nothing to put in a pie."}
+        return {"pie": None, "no_pie": f"No finalist got at least {need} of 3 broker Buy votes, so there's nothing to put in a pie."}
     show = lambda f: {"name": f.get("name"), "industry": f.get("industry"), "link_pct": f.get("moves_with_portfolio_pct")}
     if len(eligible) == 1:  # nothing to compare or split
         f = eligible[0]
         slices = [{"symbol": f["symbol"], "pct": 100, "amount": p["amount"], "brokers": 0, **show(f),
-                   "why": ["The only finalist with a unanimous Buy."]}]
+                   "why": [f"The only finalist with at least {need} of 3 Buy votes."]}]
         return {"pie": slices, "brokers": {}, "impact": _impact(pf, slices, p["amount"]),
-                "note": "Only one finalist got a 3–0 Buy, so the brokers had nothing to compare."}
+                "note": f"Only one finalist got at least {need} of 3 Buy votes, so the brokers had nothing to compare."}
     strip = lambda f: {k: v for k, v in f.items() if k not in ("moves_with_portfolio_pct", "move_when_portfolio_falls_10pct", "note")}
     menu = [{**strip(f), "analysis": {k: v for k, v in f["analysis"].items() if k not in ("file", "cached", "cost_usd")}} for f in eligible]
     amt = f"{p['currency']} {p['amount']:,.0f}"
     max_slices = max(1, min(p.get("max_slices", 8), len(eligible), int(p["amount"] // MIN_SLICE)))
     with ThreadPoolExecutor(3) as ex:
         futs = {k: ex.submit(_call, usage, f"Candidates:\n{deep._j(menu)}", PIE_SCHEMA,
-                             system + PIE.format(style=v, amount=amt, min_slice=f"{p['currency']} {MIN_SLICE}", max_slices=max_slices,
+                             system + PIE.format(style=v, who=("Every candidate below got a unanimous Buy" if need >= 3 else f"Every candidate below got at least {need} of 3 broker Buy votes (a 2-1 means one broker disagreed: weigh why)"), amount=amt, min_slice=f"{p['currency']} {MIN_SLICE}", max_slices=max_slices,
                                                  extra=(PIE_SHORT.format(drop=p.get("drop", 25)) if p.get("term") == "short" else "")
                                                  + (" The investor will buy the whole pie in one go today, not in parts: do not "
                                                     "suggest staging it; if today is a poor entry for a slice, cut or drop it and say so."

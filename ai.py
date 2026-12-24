@@ -168,6 +168,7 @@ def _run_claude(prompt, schema, system, tools, model, timeout, meta, env=None) -
         meta.update(cost_usd=out.get("total_cost_usd") or 0, seconds=round((out.get("duration_ms") or 0) / 1000),
                     output_tokens=u.get("output_tokens", 0),
                     input_tokens=u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0),
+                    models=sorted(out.get("modelUsage") or {}),  # what actually answered, not what was asked for
                     searches=(u.get("server_tool_use") or {}).get("web_search_requests", 0))
     if not isinstance(result, dict):
         raise AIUnavailable("Claude didn't return a structured answer. Try again.")

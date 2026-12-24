@@ -458,6 +458,76 @@ def fair_value(r, peers):
     r["look_price"] = r["fair_value"] * (1 - LOOK_BELOW) if r["fair_value"] else None
 
 
+LABELS = {"fwd_pe": "forward P/E", "ttm_pe": "trailing P/E", "ev_ebitda": "EV/EBITDA", "ev_gp": "EV/gross profit",
+          "ps": "price/sales", "fcf_yield": "FCF yield", "peg": "PEG", "pb": "price/book", "sh_yield": "shareholder yield",
+          "mos": "DCF margin of safety", "growth_gap": "real growth minus priced-in growth", "ey_spread": "earnings yield minus 10y rate",
+          "roic_spread": "ROIC minus WACC", "roe": "ROE", "op_margin": "operating margin", "op_margin_trend": "operating margin change a year",
+          "gm_trend": "gross margin change a year", "rev_cagr3": "revenue growth a year (3y)", "fcf_cagr3": "FCF growth a year (3y)",
+          "fcf_conv": "FCF / net income", "eps_trend_90d": "next-year EPS estimate change (90 days)",
+          "revisions_net": "net estimate revisions (30 days)", "insider_net": "insider net buying / market cap",
+          "sbc_pct": "stock pay / revenue", "dilution": "share count change", "short_pct": "short interest"}
+YAHOO_TO_GICS = {"Technology": "Information Technology", "Healthcare": "Health Care", "Financial Services": "Financials",
+                 "Consumer Cyclical": "Consumer Discretionary", "Consumer Defensive": "Consumer Staples",
+                 "Basic Materials": "Materials", "Communication Services": "Communication Services",
+                 "Industrials": "Industrials", "Energy": "Energy", "Utilities": "Utilities", "Real Estate": "Real Estate"}
+
+
+def _r(v, n=3):
+    return round(v, n) if isinstance(v, float) else v
+
+
+def for_stock(symbol, price=None):
+    """Layer 1 numbers for one stock, in or out of the S&P 500, ranked against the latest cached S&P 500 scan.
+    Recomputed now at the given price. Facts only: no blended fair value, no AI view. None if there's no scan yet."""
+    p = DIR / "scores.json"
+    if not p.exists():
+        return None
+    j = json.loads(p.read_text())
+    known = next((r for r in j["rows"] if r["symbol"] == symbol), None)
+    d = fetch(symbol)
+    info = d["info"]
+    row = ({k: known.get(k) for k in ("symbol", "name", "sector", "sub")} if known else
+           {"symbol": symbol, "name": info.get("shortName", symbol),
+            "sector": YAHOO_TO_GICS.get(info.get("sector"), info.get("sector")), "sub": info.get("industry", "")})
+    price = price or info.get("currentPrice") or info.get("regularMarketPrice")
+    row["m"] = metrics(row, d, price, j["risk_free"])
+    rows = [dict(r, m=dict(r["m"])) for r in j["rows"] if r["symbol"] != symbol] + [row]
+    score_all(rows)
+    m = row["m"]
+    return {
+        "what_this_is": ("Computed in code from financial statements and ranked against S&P 500 stocks in the same sector "
+                         f"(scan of {j['date']}). rank_0_100: 100 = cheapest or healthiest in its sector. The DCF uses a "
+                         f"{j['risk_free']:.1%} 10-year rate and caps growth at 15%, so it is harsh on fast growers."),
+        "in_sp500": bool(known), "sector": row["sector"],
+        "score_0_100": row["score"], "bucket": row["bucket"], "pillars_0_100": row["pillars"], "data_coverage": row["confidence"],
+        "metrics_vs_sector_median": {LABELS.get(k, k): {"value": _r(v["value"]), "sector_median": _r(v["sector_median"]),
+                                                        "rank_0_100": v["score"]} for k, v in row["detail"].items()},
+        "own_history": {LABELS.get(k, k): {"now": _r(now), "past_fiscal_years": [_r(h) for h in hist]}
+                        for k, (now, hist) in m.get("_own", {}).items()},
+        "dcf": {"assumed_growth_5y": _r(m.get("dcf_g1")), "wacc": _r(m.get("wacc")), "value_per_share": _r(m.get("iv"), 2),
+                "margin_of_safety": _r(m.get("mos")), "growth_priced_in": _r(m.get("implied_g")),
+                "real_revenue_growth_3y": _r(m.get("rev_cagr3")), "earnings_yield_minus_10y": _r(m.get("ey_spread"))},
+        "checks": {"piotroski_f_score": m.get("piotroski"), "altman_z": _r(m.get("altman_z"), 2),
+                   "net_debt_to_ebitda": _r(m.get("nd_ebitda"), 2), "interest_cover": _r(m.get("interest_cover"), 1),
+                   "roic_minus_wacc": _r(m.get("roic_spread")), "fcf_to_net_income": _r(m.get("fcf_conv")),
+                   "vetoes": m["vetoes"], "warnings": m["warnings"]},
+    }
+
+
+def review_points(symbol, max_age_days=45):
+    """Only the 'what to check' parts of the Layer 2 review: never its verdict or fair value, so agents judge for themselves."""
+    p = DIR / "review" / f"{symbol}.json"
+    if not p.exists():
+        return None
+    x = json.loads(p.read_text())
+    if (date.today() - date.fromisoformat(x["date"])).days > max_age_days:
+        return None
+    v = x["review"]
+    pts = [s for s in (v.get("trap_reason"), v.get("watch_for")) if s]
+    return {"note": (f"Points raised by an earlier quick AI screen on {x['date']}. Check each against the evidence "
+                     "yourself; they are leads, not conclusions."), "points_to_check": pts} if pts else None
+
+
 # ---------- run ----------
 
 def universe():

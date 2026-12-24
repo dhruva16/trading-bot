@@ -163,6 +163,66 @@ def test_value_alert_fires_once_and_rearms():
         notify.send = real
 
 
+def test_monthly_scan_runs_once_and_resumes():
+    import tempfile
+    import monthly
+    from datetime import datetime as dt
+    from pathlib import Path
+    assert monthly.period(dt(2027, 1, 23, 9)) == "2026-12-23" and monthly.period(dt(2027, 1, 23, 10)) == "2027-01-23"
+    assert monthly.period(dt(2027, 3, 5, 12)) == "2027-02-23" and monthly.review.MAX_AGE_DAYS < 28 - 7
+    saved = (monthly.STATE, monthly.value.DIR, monthly.value.run, monthly.review.run, monthly.notify.send)
+    scans, sent, results = [], [], [([1], {"A": "limit"}), ([1, 2], {})]
+    try:
+        d = Path(tempfile.mkdtemp())
+        monthly.STATE, monthly.value.DIR = d / "monthly.json", d
+        monthly.STATE.write_text('{"done": "2026-12-23"}')
+        monthly.value.run = lambda: (scans.append(1), ([{"score": 50}] * 500, {}))[1]
+        monthly.review.run = lambda: results.pop(0)
+        monthly.notify.send = lambda *a, **k: sent.append(a[0])
+        assert monthly.main(dt(2027, 1, 10, 12)) == "not due"
+        assert "next hour" in monthly.main(dt(2027, 1, 23, 10)) and not sent      # hit the plan limit
+        assert monthly.main(dt(2027, 1, 23, 11)).startswith("finished")            # carries on without a second scan
+        assert monthly.main(dt(2027, 1, 23, 12)) == "not due"
+        assert len(scans) == 1 and sent == ["Monthly S&P 500 scan done"]
+    finally:
+        monthly.STATE, monthly.value.DIR, monthly.value.run, monthly.review.run, monthly.notify.send = saved
+
+
+def test_only_should_i_buy_is_on_opus():
+    import ai, daily, deep, discover, review
+    assert {deep.RESEARCH_MODEL, deep.BROKER_MODEL} == {"opus"}
+    assert {ai.MODEL, daily.MODEL, discover.FULL_MODEL, review.MODEL} == {"sonnet"}
+    base = {"amount": 1000, "currency": "AUD", "horizon": "long", "drop": 30}
+    assert deep._key("X", base) != deep._key("X", {**base, "research_model": "sonnet"})   # an older Sonnet answer isn't reused
+
+
+def test_agents_get_no_price_targets_and_no_screen_verdict():
+    import json, value, deep
+    stock = {"symbol": "XYZ", "is_fund": True, "fetched_at": "x",
+             "analysts": {"recommendationKey": "buy", "targetMeanPrice": 200, "targetHighPrice": 250},
+             "analyst_detail": {"price_targets": {"mean": 200}, "target_check": {"ok": 1}, "earnings_estimates": [1],
+                                "recent_rating_changes": [{"Firm": "A", "ToGrade": "Buy", "currentPriceTarget": 210,
+                                                           "priorPriceTarget": 190, "priceTargetAction": "Raises"}]}}
+    stock["news"] = [{"title": "Wells Fargo Lifts Target to $165"}, {"title": "Firm sets price target at $200"},
+                     {"title": "Company beats revenue targets"}]
+    pack = deep._fact_pack(stock)
+    assert "beats revenue" in pack                                          # ordinary news stays
+    assert "target" not in pack.lower().replace("target_weight", "").replace("revenue targets", "")     # no price target anywhere in the pack
+    assert "recommendationKey" in pack and "earnings_estimates" in pack   # ratings and estimates stay
+    assert "target" not in json.dumps(deep._broker_numbers(stock, pack)).lower()   # nor in what the brokers see directly
+    p = value.DIR / "review" / "ZZTEST.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"date": __import__("datetime").date.today().isoformat(), "review": {
+        "verdict": "Agree", "real_bucket": "Likely underpriced", "fair_low": 1, "fair_high": 2, "look_price": 1,
+        "trap_reason": "peak cycle", "watch_for": "March results"}}))
+    try:
+        pts = json.dumps(value.review_points("ZZTEST"))
+        assert "peak cycle" in pts and "March results" in pts
+        assert "underpriced" not in pts and "look_price" not in pts and "fair_" not in pts   # leads only, no verdict
+    finally:
+        p.unlink()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

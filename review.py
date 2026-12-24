@@ -2,7 +2,7 @@
 
 It answers one question: is the formula's verdict right, or is the stock cheap (or expensive) for a reason the formula
 can't see? It returns a fair-value range and the look-into-it price the phone alerts should use. It never sees the
-investor's holdings. Reviews are cached for 30 days.
+investor's holdings. Reviews are cached for 20 days.
 
 Run: python review.py                 top 100 scores + the symbols in cache/value/watchlist.json, with Sonnet
      python review.py MU EIX          just these
@@ -18,6 +18,7 @@ from pathlib import Path
 import yfinance as yf
 
 import ai
+import value
 from deep import S, arr, enum, obj
 
 ROOT = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ DIR = ROOT / "cache" / "value"
 RDIR = DIR / "review"
 OUT = ROOT / "results" / "value"
 MODEL = "sonnet"   # the first run (23 Dec 2026) used Opus; monthly reruns use Sonnet
-MAX_AGE_DAYS = 30
+MAX_AGE_DAYS = 20   # under a month, so every monthly run (28 to 31 days apart) reviews afresh
 TOP_N = 100
 WATCH_FILE = DIR / "watchlist.json"   # your own list of symbols, kept on this Mac (cache/ is not in Git)
 NUM = {"type": "number"}
@@ -59,14 +60,7 @@ Adjectives are not evidence. The formula's DCF uses a 10-year rate near 5% and c
 fast growers; its own-history P/E is distorted for cyclicals. Do not use analyst price targets. Never tell the investor
 to buy or sell: the alert only says "look into it". Leave tax out. This is opinion, not financial advice."""
 
-LABELS = {"fwd_pe": "forward P/E", "ttm_pe": "trailing P/E", "ev_ebitda": "EV/EBITDA", "ev_gp": "EV/gross profit",
-          "ps": "price/sales", "fcf_yield": "FCF yield", "peg": "PEG", "pb": "price/book", "sh_yield": "shareholder yield",
-          "mos": "DCF margin of safety", "growth_gap": "real growth minus priced-in growth", "ey_spread": "earnings yield minus 10y rate",
-          "roic_spread": "ROIC minus WACC", "roe": "ROE", "op_margin": "operating margin", "op_margin_trend": "operating margin change a year",
-          "gm_trend": "gross margin change a year", "rev_cagr3": "revenue growth a year (3y)", "fcf_cagr3": "FCF growth a year (3y)",
-          "fcf_conv": "FCF / net income", "eps_trend_90d": "next-year EPS estimate change (90 days)",
-          "revisions_net": "net estimate revisions (30 days)", "insider_net": "insider net buying / market cap",
-          "sbc_pct": "stock pay / revenue", "dilution": "share count change", "short_pct": "short interest"}
+LABELS = value.LABELS
 
 
 def _r(v, n=3):

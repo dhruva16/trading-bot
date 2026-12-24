@@ -62,9 +62,9 @@ It takes about 3-6 minutes and is saved for 24 hours per stock, set of answers a
 saved with the price on the day, and the home screen shows how past calls have done. The bottom of
 each result shows how much usage it took.
 
-Models: the researchers, debate and fact-check run on Sonnet; the three brokers run on Opus.
+Models: every agent runs on Opus.
 Change them in `.env` with `DEEP_RESEARCH_MODEL=` and `DEEP_BROKER_MODEL=` (`haiku`, `sonnet` or
-`opus`). An all-Opus run used about 2x as much of the plan as this setup.
+`opus`). All-Opus uses about 2x as much of the plan as Sonnet researchers with Opus brokers.
 
 ## Trading 212 portfolio
 
@@ -211,8 +211,12 @@ The server only answers this Mac's own pages: requests with another host name, o
    leverage and interest-cover vetoes. No analyst price targets. `python value.py`; statements are cached a week.
 2. **`review.py`** (AI, monthly): checks the top 100 scores plus the watchlist for traps the formula can't see and sets a
    fair-value range and look-into-it price per stock. Uses Sonnet (the first run, 23 Dec 2026, used Opus). Reviews are
-   cached 30 days. `python review.py`.
+   cached 20 days. `python review.py`.
 3. **Alerts** (`notify.py`, every 15 minutes): one phone alert when a reviewed stock drops below its look-into-it price,
    re-armed when it is 5% back above; reviews older than 45 days stop alerting. The alert says "look into it", never buy.
+
+`monthly.py` repeats steps 1 and 2 on the 23rd of each month from 10 AM
+(`~/Library/LaunchAgents/com.stockdashboard.monthly.plist`). It checks hourly whether a run is due, so a Mac that was off or
+a Claude plan limit only delays it, and it sends one phone message when it finishes.
 
 Results go to `results/value/` (kept off Git).
