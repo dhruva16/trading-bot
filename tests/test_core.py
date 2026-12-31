@@ -78,6 +78,53 @@ def test_daily_check_skips_a_holding_already_checked_today():
 
 
 
+def test_only_major_news_or_a_real_move_triggers_a_full_check():
+    import json, tempfile, daily
+    from datetime import datetime, timedelta
+    ago = lambda **k: (datetime.now().astimezone() - timedelta(**k)).isoformat()
+    saved = daily.history, daily.get_stock, daily._save, daily._call, notify.STATE
+    notify.STATE = Path(tempfile.mkdtemp()) / "state.json"
+    entries = []
+    def full(*a): raise RuntimeError("full check")
+    def run(price=100.0, major=None, checked=ago(days=1), quiet_today=False):
+        notify.STATE.write_text(json.dumps({"major": {"XYZ": major} if major else {}}))
+        hist = [{"date": checked, "price": 100.0, "verdict": "Keep"}]
+        daily.history = lambda s: ([{"date": ago(), "quiet": True, "verdict": "Keep"}] if quiet_today else []) + hist
+        daily.get_stock = lambda s: {"price": {"currentPrice": price}, "news": [{"title": "Random story", "published": ago(minutes=5)}]}
+        try:
+            return daily.check({"symbol": "XYZ", "name": "Xyz", "weight": 5}, None, "daily").split(": ")[1]
+        except RuntimeError as e:
+            return str(e)
+    try:
+        daily._save, daily._call = lambda s, e: entries.append(e), full
+        assert run() == "quiet day" and entries[-1]["quiet"]            # a random new headline doesn't count
+        assert run(price=102.9) == "quiet day" and run(price=96.9) == "full check"
+        assert run(major=ago(hours=1)) == "full check"
+        assert run(major=ago(days=2)) == "quiet day"                    # already covered by the last full check
+        assert run(checked=ago(days=6, hours=1)) == "full check"
+        assert run(quiet_today=True) == "already checked today"
+        assert run(quiet_today=True, major=ago(hours=1)) == "full check"   # major news after a quiet morning
+    finally:
+        daily.history, daily.get_stock, daily._save, daily._call, notify.STATE = saved
+
+
+def test_major_news_is_saved_for_every_stock_it_is_listed_under():
+    import ai
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    story, other = ({"url": u, "title": u, "published": now} for u in ("big", "small"))
+    saved = ai._claude, notify.get_stock, notify.send
+    try:
+        notify.get_stock = lambda s: {"news": [story] + ([other] if s == "CCC" else [])} if s != "BBB" else {"news": [other]}
+        notify.send = lambda *a, **k: None
+        ai._claude = lambda prompt, *a, **k: {"major": [{"id": next(int(l.split(".")[0]) for l in prompt.splitlines() if "] big" in l), "why": "x"}]}
+        st = {}
+        notify.check_slow(st, [{"symbol": s, "name": s} for s in ("AAA", "BBB", "CCC")])
+    finally:
+        ai._claude, notify.get_stock, notify.send = saved
+    assert st["major"] == {"AAA": now, "CCC": now}, st
+
+
 def test_scores_decide_the_verdict():
     import deep
     v = lambda mode, b, p, r, d=False, **kw: deep.verdict_from_scores(mode, {"business": b, "price": p, "risk_fit": r, "dealbreaker": d}, **kw)

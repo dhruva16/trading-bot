@@ -132,7 +132,7 @@ Every morning from 7 AM (`~/Library/LaunchAgents/com.stockdashboard.daily.plist`
 **If the Mac is off or asleep at 7:** the job tries every hour (and right after you log in). Each try checks only the holdings not yet checked that day, so a missed or half-finished run (for example after hitting the Claude usage limit) catches up at the next hourly try, and a finished day costs nothing.
 
 - **Which holdings:** single stocks worth A$400 or more daily. ETFs and smaller holdings weekly. Rheinmetall never (`SKIP` in `daily.py`).
-- **Quiet days:** a daily stock that moved less than 2% and has no new headlines gets a "no change" entry without calling Claude.
+- **Quiet days:** a daily stock that moved less than 3% and has had no major news since its last full check gets a "no change" entry without calling Claude, for up to 6 days. The hourly phone-alert filter decides what counts as major. If it finds something later that day, the next hourly try does the full check.
 - **Alerts:** when the judge newly says Trim or Sell (or moves from Trim to Sell), your phone gets an alert.
 - **Where it shows:** the "Daily check" column on the portfolio page, and a card with the news, both cases and the history on each stock's page.
 - **Cost:** about US$0.40 per full check, roughly US$1-2 a day at API prices, counted against your Claude plan. A usage-limit error stops the run cleanly.

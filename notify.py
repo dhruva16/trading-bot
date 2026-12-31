@@ -271,7 +271,10 @@ def check_slow(st, rows):
         if res is not None:
             for m in res.get("major") or []:
                 if 0 <= m["id"] < len(uniq):
-                    _, sym, i = uniq[m["id"]]
+                    k, sym, i = uniq[m["id"]]
+                    for s in {s for key, s, _ in fresh if key == k}:   # every holding the story is listed under
+                        major = st.setdefault("major", {})             # newest major story per stock; daily.py reads it
+                        major[s] = max(major.get(s, ""), str(i.get("published")))
                     send(f"{sym}: {i.get('title')}"[:120], m["why"], tags=["newspaper"], click=i.get("url"))
             for k, _, _ in uniq:
                 seen[k] = time.time()
