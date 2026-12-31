@@ -93,6 +93,7 @@ async def overview(symbol: str, refresh: bool = False):
 import chat  # noqa: E402
 import daily  # noqa: E402
 import deep  # noqa: E402
+import screen  # noqa: E402
 import portfolio as t212  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
@@ -243,6 +244,14 @@ async def portfolio_alerts():
         get = lambda s: _cached(("stock", s.upper()), STOCK_TTL, lambda: data.get_stock(s))
         return _cached(("t212-alerts",), 600, lambda: t212.alerts(holdings, get))
     return await run_in_threadpool(_t212, run)
+
+
+@app.get("/api/sp500")
+async def sp500():
+    t = await run_in_threadpool(screen.table)
+    if not t:
+        raise HTTPException(404, "The S&P 500 scan hasn't been run yet. It runs on the 23rd of each month.")
+    return t
 
 
 # ---------- New stocks: find stocks / build a diversifying pie ----------

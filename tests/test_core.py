@@ -285,6 +285,21 @@ def test_agents_get_no_price_targets_and_no_screen_verdict():
         p.unlink()
 
 
+def test_sp500_page_rows():
+    import screen
+    d = lambda v, med, score: {"value": v, "sector_median": med, "score": score}
+    row = lambda s, bucket: {"symbol": s, "name": s, "sector": "Tech", "score": 50, "bucket": bucket, "fair_value": 80.0, "m": {"price": 100.0,
+                             "vetoes": ["net debt 4.7x EBITDA"], "warnings": []},
+                             "detail": {"fwd_pe": d(10, 20, 90), "ttm_pe": d(12.8, 13.7, 20), "roe": d(.05, .2, 10)}}
+    review = {"date": "2026-12-23", "review": {"real_bucket": "Likely underpriced", "fair_low": 110, "fair_high": 130, "look_price": 90,
+                                               "verdict_reason": "cheap", "trap_reason": "debt", "look_reason": "margin"}}
+    a, b = screen.rows({"rows": [row("AAA", "Likely overpriced"), row("BBB", "Likely overpriced")]}, {"AAA": review}, {"AAA": 99.0})
+    assert (a["rating"], a["alert"], round(a["vs_fair_pct"], 6), round(a["to_alert_pct"], 6), a["live"]) == ("Underpriced", 90, -10, 10, True)   # the AI's view wins
+    assert (b["rating"], b["alert"], b["price"], b["vs_fair_pct"], b["live"]) == ("Overpriced", None, 100, 25, False)   # no review: no alert, scan-day price
+    assert len(b["why"]["for"]) == 1 and len(b["why"]["against"]) == 1      # 12.8x isn't called high next to a sector at 13.7x
+    assert b["why"]["flags"] == ["Heavy debt: 4.7x its yearly operating profit"]
+
+
 def _ledger():
     t = lambda day, side, shares, amount, profit=None: {"date": day, "utc_day": day, "symbol": "XYZ", "name": "Xyz", "side": side, "shares": shares,
                                                         "price": 1, "currency": "USD", "amount": amount, "fees": 1, "profit": profit, "auto": False}

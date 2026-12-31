@@ -66,6 +66,12 @@ Models: every agent runs on Opus.
 Change them in `.env` with `DEEP_RESEARCH_MODEL=` and `DEEP_BROKER_MODEL=` (`haiku`, `sonnet` or
 `opus`). All-Opus uses about 2x as much of the plan as Sonnet researchers with Opus brokers.
 
+## S&P 500 page
+
+**S&P 500** in the top bar lists every stock in the index with its price, fair value, phone-alert price, rating and score (`screen.py`).
+Hover or tap the question mark for the reasons. AI-reviewed stocks show a checked range and have a phone alert; for the rest, `~` marks
+the formula's rough estimate and there is no alert. The Ask chat can use the same data.
+
 ## Ask about your account
 
 **Ask** in the top bar opens a chat about your Trading 212 history: what you put in, bought, sold and earned over any period, how

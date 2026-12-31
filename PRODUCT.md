@@ -22,7 +22,7 @@ It joins three things no single retail app does together: their own live Trading
 
 - Runs locally at http://localhost:8000 (FastAPI + one static `static/index.html`, vanilla JS, lightweight-charts). Background launchd jobs: phone alerts every 5 minutes, the daily check at 7 AM.
 - Data: Yahoo Finance (delayed about 15 minutes), SEC EDGAR, Trading 212 public API (read-only key), Claude Code headless for every AI feature (counts against the user's Claude plan).
-- Pages: stock page (search with typo correction, price and chart, owned-position banner, daily check, holding review, AI overview, "Should I buy?" deep analysis, metrics with good/okay/bad verdicts and hover explanations, financials, analysts, insiders, filings, news); portfolio page (live every 5 seconds: totals, holdings with daily-check and team-review columns, team review of one holding, check-up, alerts, look-through exposure, income); home (track record of past analyses); the Ask panel on every page (questions about the account's history, with sums done in code).
+- Pages: stock page (search with typo correction, price and chart, owned-position banner, daily check, holding review, AI overview, "Should I buy?" deep analysis, metrics with good/okay/bad verdicts and hover explanations, financials, analysts, insiders, filings, news); portfolio page (live every 5 seconds: totals, holdings with daily-check and team-review columns, team review of one holding, check-up, alerts, look-through exposure, income); S&P 500 page (every stock with price, fair value, alert price and hover reasons); home (track record of past analyses); the Ask panel on every page (questions about the account's history, with sums done in code).
 
 ## Capabilities and Constraints
 
