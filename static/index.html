@@ -203,6 +203,28 @@
   .pie-sym { display: flex; gap: 10px; align-items: flex-start; }
   .sw { width: 10px; height: 10px; border-radius: 2px; margin-top: 4px; flex: none; }
   @media (max-width: 760px) { .ind-head { grid-template-columns: 1fr; } .ind-head > span + span { display: none; } .ind-grid { grid-template-columns: 1fr; } .ind { grid-template-columns: 15px 1fr 120px; } }
+  #ask { position: fixed; inset: 0 0 0 auto; z-index: 35; width: 420px; max-width: 100%; display: flex; flex-direction: column;
+    background: var(--panel); border-left: 1px solid var(--line); }
+  #ask[hidden] { display: none; }
+  .ask-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 18px; border-bottom: 1px solid var(--line); }
+  .ask-head h2 { margin: 0 auto 0 0; }
+  .ask-head .navbtn { border-color: transparent; color: var(--text-2); padding: 0 10px; } .ask-head .navbtn:hover { color: var(--text); }
+  #askLog { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px; display: flex; flex-direction: column; gap: 20px; }
+  .ask-q { scroll-margin-top: 18px; align-self: flex-end; max-width: 86%; background: var(--panel-2); border-radius: var(--radius); padding: 8px 12px; overflow-wrap: anywhere; }
+  .ask-a { overflow-wrap: anywhere; } .ask-a p:last-child { margin-bottom: 0; } .ask-a ul { margin-bottom: 10px; } .ask-a .tbl-scroll { margin-top: 12px; }
+  .ask-a td:not(:first-child), .ask-a th:not(:first-child) { padding-left: 10px; } .ask-a td.num { white-space: nowrap; }
+  .ask-src { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .ask-try { display: flex; flex-direction: column; }
+  .ask-try button { background: transparent; color: var(--text-2); font-weight: 400; font-size: 14px; text-align: left; height: auto; white-space: normal;
+    padding: 10px 8px; margin: 0 -8px; border-radius: var(--r-sm); }
+  .ask-try button:hover { background: var(--hover); color: var(--text); }
+  #askF { display: flex; gap: 8px; align-items: flex-end; padding: 12px 18px 16px; border-top: 1px solid var(--line); }
+  #askQ { flex: 1; min-width: 0; resize: none; min-height: 36px; max-height: 140px; padding: 7px 12px; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line-2); border-radius: var(--r-sm); font: inherit; field-sizing: content; }
+  #askQ::placeholder { color: var(--muted); }
+  #askQ:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(75,132,240,.2); }
+  header .navbtn[aria-expanded=true] { background: var(--panel-2); color: var(--text); }
+  @media (min-width: 1100px) { body.asking { padding-right: 420px; } }
   footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
   @media (max-width: 600px) {
     .wrap { padding: 0 14px 48px; } header { margin: 0 -14px 18px; padding: 10px 14px; }
@@ -218,12 +240,19 @@
     <h1><a href="#" class="brand">Stock Dashboard</a></h1>
     <a href="#PORTFOLIO" id="pfLink" class="navbtn">Portfolio</a>
     <a href="#DISCOVER" id="discLink" class="navbtn">New stocks</a>
+    <button type="button" id="askBtn" class="navbtn" aria-expanded="false" aria-controls="ask">Ask</button>
     <form id="f"><input id="q" aria-label="Search ticker or company" placeholder="Search ticker or company" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button>Look up</button><div id="sugg"></div></form>
     <div class="chips" id="recent"></div>
   </header>
   <main id="out"><div class="skeleton">Type a ticker to get started.</div></main>
   <footer>Yahoo Finance (delayed ~15 min) and SEC EDGAR. Underlined labels explain themselves on hover. AI calls are opinion, not financial advice.</footer>
 </div>
+<aside id="ask" aria-label="Ask about your account" hidden>
+  <div class="ask-head"><h2>Ask about your account</h2><button type="button" id="askClear" class="navbtn">Clear</button>
+    <button type="button" id="askClose" class="navbtn" aria-label="Close"></button></div>
+  <div id="askLog" aria-live="polite"></div>
+  <form id="askF"><textarea id="askQ" rows="1" maxlength="1000" aria-label="Your question" placeholder="Ask a question"></textarea><button id="askGo">Ask</button></form>
+</aside>
 
 <script>
 const svg = d => `<svg class="ic" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -1042,7 +1071,7 @@ async function showPortfolio(fromHistory, silent) {
     const net = inc.deposits - inc.withdrawals, real = a.totalValue - net;
     $("#pfIncome").innerHTML = `<h2 style="margin-top:0">Money in, dividends and real return</h2>
       <div class="grid g4">
-        ${stat("You've put in", m(net), `${m(inc.deposits)} deposited${inc.withdrawals ? `, ${m(inc.withdrawals)} withdrawn` : ""}${inc.first_deposit ? ` since ${new Date(inc.first_deposit).toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : ""}`)}
+        ${stat("You've put in", m(net), `${m(inc.deposits)} deposited or transferred in${inc.withdrawals ? `, ${m(inc.withdrawals)} withdrawn` : ""}${inc.first_deposit ? ` since ${new Date(inc.first_deposit).toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : ""}`)}
         <div class="card"><div class="small muted">${lbl("Real return", "Account value now minus the money you've put in (deposits minus withdrawals). This includes everything: price gains, dividends, interest, fees and currency moves.")}</div>
           <div style="font-size:22px;font-weight:600;letter-spacing:-.01em">${signed(real)}</div><div class="small ${cls(real)}">${pct(net ? real / net * 100 : null, true)} on your money</div></div>
         ${stat("Dividends received", m(inc.dividends_total), `${m(inc.dividends_12m)} in the last 12 months`)}
@@ -1296,6 +1325,67 @@ async function loadAI(sym, refresh) {
   $("#regen").onclick = e => { e.preventDefault(); loadAI(sym, true); };
   if (s.jargon?.length) $("#glossary").innerHTML = detail("Jargon explained", `<table class="kv">${s.jargon.map(j => `<tr><td>${esc(j.term)}</td><td>${esc(j.meaning)}</td></tr>`).join("")}</table>`);
 }
+
+// ---------- ask about your account ----------
+const ASK_TRY = ["How much have I invested in total?", "How much did I invest this month?", "How did my stocks do over the last month?", "Which holding has made me the most money?", "What have I sold, and did I make a profit?"];
+let askLog = [], askBusy = false;   // [{role, text, table, sources, error}], kept in this browser only
+try { askLog = JSON.parse(localStorage.getItem("askLog") || "[]"); } catch {}
+const askText = t => {  // the only formatting allowed is bold and bullets; everything else is shown as plain text
+  const line = x => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  let out = "", items = [];
+  const flush = () => { if (items.length) out += `<ul class="clean">${items.map(i => `<li>${i}</li>`).join("")}</ul>`; items = []; };
+  for (const l of t.split("\n").map(x => x.trim())) {
+    if (/^[-•*] /.test(l)) items.push(line(l.slice(2)));
+    else { flush(); if (l) out += `<p>${line(l)}</p>`; }
+  }
+  flush(); return out;
+};
+const askTable = t => {  // a column is right-aligned when all its cells are figures
+  const num = t.columns.map((_, i) => t.rows.every(r => /^[-+−–—]?\s*(A\$|US\$|\$|£|€)?[-+−]?[\d,.]*\s*%?$/.test((r[i] ?? "").trim())));
+  const c = (tag, v, i) => `<${tag}${num[i] ? ` class="num"` : ""}>${esc(v)}</${tag}>`;
+  return `<div class="tbl-scroll"><table><thead><tr>${t.columns.map((v, i) => c("th", v, i)).join("")}</tr></thead><tbody>${
+    t.rows.map(r => `<tr>${t.columns.map((_, i) => c("td", r[i] ?? "", i)).join("")}</tr>`).join("")}</tbody></table></div>`;
+};
+function drawAsk() {
+  $("#askClear").style.visibility = askLog.length && !askBusy ? "" : "hidden";
+  $("#askGo").disabled = askBusy;
+  $("#askLog").innerHTML = !askLog.length ? `<div class="ask-try">${ASK_TRY.map(q => `<button type="button">${esc(q)}</button>`).join("")}</div>`
+    : askLog.map((m, i) => m.role === "user" ? `<div class="ask-q">${esc(m.text)}</div>`
+      : m.error ? `<div class="notice">${esc(m.text)}${i === askLog.length - 1 ? ` <a href="#" id="askRetry">Try again</a>` : ""}</div>`
+      : `<div class="ask-a">${askText(m.text)}${m.table ? askTable(m.table) : ""}<div class="ask-src">From ${[...m.sources.map(esc), ...(m.web || []).filter(w => safeUrl(w.url)).map(w => `<a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>`)].join(", ")}</div></div>`).join("")
+      + (askBusy ? `<div class="muted small"><span class="spinner"></span>Looking through your account…</div>` : "");
+  const last = $("#askLog").lastElementChild;
+  if (askLog.length) askBusy ? last.scrollIntoView({ block: "end" }) : (last.previousElementSibling || last).scrollIntoView({ block: "start" });
+}
+async function askSend(q) {
+  q = q.trim(); if (!q || askBusy) return;
+  const history = askLog.filter((m, i) => !m.error && !askLog[i + 1]?.error).slice(-8).map(m => ({ role: m.role, text: (m.text + (m.table ? "\n" + [m.table.columns, ...m.table.rows].map(r => r.join(" | ")).join("\n") : "")).slice(0, 4000) }));
+  askLog.push({ role: "user", text: q }); askBusy = true; drawAsk();
+  const viewing = /^[A-Z0-9.-]{1,12}$/.test(current || "") && !["PORTFOLIO", "DISCOVER"].includes(current) ? current : "";
+  let m;
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, history, viewing }) });
+    const d = await r.json();
+    m = r.ok ? { role: "assistant", text: d.answer, table: d.table, sources: d.sources, web: d.web_sources } : { role: "assistant", error: true, text: typeof d.detail === "string" ? d.detail : "That question couldn't be sent." };
+  } catch { m = { role: "assistant", error: true, text: "The dashboard server didn't respond." }; }
+  askLog = [...askLog, m].slice(-40); askBusy = false;
+  localStorage.setItem("askLog", JSON.stringify(askLog)); drawAsk();
+}
+function askOpen(on) {
+  $("#ask").hidden = !on; document.body.classList.toggle("asking", on); $("#askBtn").setAttribute("aria-expanded", on);
+  if (on) { drawAsk(); $("#askQ").focus(); } else $("#askBtn").focus();
+}
+$("#askClose").innerHTML = IC.x;
+$("#askBtn").onclick = () => askOpen($("#ask").hidden);
+$("#askClose").onclick = () => askOpen(false);
+$("#askClear").onclick = () => { askLog = []; localStorage.removeItem("askLog"); drawAsk(); $("#askQ").focus(); };
+$("#ask").addEventListener("keydown", e => { if (e.key === "Escape") askOpen(false); });
+$("#askQ").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#askF").requestSubmit(); } });
+$("#askF").onsubmit = e => { e.preventDefault(); if (askBusy) return; const q = $("#askQ").value; $("#askQ").value = ""; askSend(q); };
+$("#askLog").onclick = e => {
+  const b = e.target.closest(".ask-try button"); if (b) return askSend(b.textContent);
+  if (e.target.id === "askRetry") { e.preventDefault(); askLog.pop(); askSend(askLog.pop().text); }
+};
 
 recent();
 if (location.hash.length > 1) go(location.hash.slice(1).toUpperCase(), true); else showHome();

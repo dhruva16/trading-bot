@@ -90,6 +90,7 @@ async def overview(symbol: str, refresh: bool = False):
 
 
 # ---------- in-depth "should I buy?" analysis ----------
+import chat  # noqa: E402
 import daily  # noqa: E402
 import deep  # noqa: E402
 import portfolio as t212  # noqa: E402
@@ -207,6 +208,31 @@ async def portfolio_view():
 @app.get("/api/portfolio/income")
 async def portfolio_income():
     return await run_in_threadpool(_t212, lambda: _cached(("t212-income",), 3600, t212.get_income))
+
+
+class ChatTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    text: str = Field(max_length=4000)
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    history: list[ChatTurn] = Field(default=[], max_length=12)
+    viewing: str = Field(default="", pattern=r"^[A-Z0-9.\-]{0,12}$")
+
+
+@app.post("/api/chat")
+async def chat_ask(req: ChatRequest):
+    def run():
+        pf = _cached(("t212",), 5, t212.get_portfolio)
+        try:
+            return chat.ask(req.question.strip(), [h.model_dump() for h in req.history], req.viewing, pf)
+        except ai.AIUnavailable as e:
+            return e   # Claude's own message, not a Trading 212 problem
+    out = await run_in_threadpool(_t212, run)
+    if isinstance(out, ai.AIUnavailable):
+        raise HTTPException(503, str(out))
+    return out
 
 
 @app.get("/api/portfolio/alerts")

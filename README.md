@@ -66,6 +66,17 @@ Models: every agent runs on Opus.
 Change them in `.env` with `DEEP_RESEARCH_MODEL=` and `DEEP_BROKER_MODEL=` (`haiku`, `sonnet` or
 `opus`). All-Opus uses about 2x as much of the plan as Sonnet researchers with Opus brokers.
 
+## Ask about your account
+
+**Ask** in the top bar opens a chat about your Trading 212 history: what you put in, bought, sold and earned over any period, how
+a holding or a stock's price did, and what the dashboard's saved calls say. On a stock page, "this stock" works too.
+
+- `ledger.py` reads every trade, deposit, fee and dividend (read-only) and does all the sums in code.
+- `chat.py` lets Claude (Sonnet) ask for the figures it needs, up to 3 times, then write the answer. It can search the web for why a
+  price moved. It can't trade, and it gives no buy or sell call of its own.
+- An answer takes about 5 to 45 seconds. Your account figures go to Claude with each question; the account number doesn't. The
+  conversation is kept in your browser until you press Clear.
+
 ## Trading 212 portfolio
 
 "My portfolio" (top of the page) reads your Trading 212 Invest account through its official

@@ -120,13 +120,20 @@ def _day_change(sym):
     return val
 
 
-def _day_change_fetch(sym):
+def day_quote(sym):
+    """(change %, last price, the official close before it). Yahoo's plain previous_close is the last AFTER-HOURS price,
+    which hides overnight falls, so it must not be used here."""
     try:
         fi = yf.Ticker(sym).fast_info
-        last, prev = fi["last_price"], fi["previous_close"]
-        return (last / prev - 1) * 100 if last and prev else None
+        last, prev = fi["last_price"], fi["regular_market_previous_close"]
+        return ((last / prev - 1) * 100, last, prev) if last > 0 and prev > 0 else None   # False for missing (nan) prices too
     except Exception:
         return None
+
+
+def _day_change_fetch(sym):
+    q = day_quote(sym)
+    return q and q[0]
 
 
 def _instrument_types():
@@ -235,6 +242,13 @@ def _exposure(rows):
     return sorted(out, key=lambda x: -x["total"])[:12]
 
 
+def money_in(txs):
+    """(paid in, taken out). A transfer from another Trading 212 account is your own money too, not a gain."""
+    moves = [-abs(t["amount"]) if t["type"] == "WITHDRAW" else t["amount"] for t in txs
+             if t.get("type") in ("DEPOSIT", "WITHDRAW", "TRANSFER")]
+    return sum(a for a in moves if a > 0), -sum(a for a in moves if a < 0)
+
+
 def get_income():
     """Dividends and deposits, for real return. Slower (paginated, 20 calls/min), so loaded separately."""
     divs = _pages("/api/v0/equity/history/dividends?limit=50", 3600)
@@ -249,8 +263,7 @@ def get_income():
     for d in divs:
         t = (d.get("instrument") or {}).get("name") or d.get("ticker")
         by_ticker[t] = by_ticker.get(t, 0) + (d.get("amount") or 0)
-    deposits = sum(t["amount"] for t in txs if t.get("type") == "DEPOSIT")
-    withdrawals = sum(t["amount"] for t in txs if t.get("type") == "WITHDRAW")
+    deposits, withdrawals = money_in(txs)
     interest = sum(t["amount"] for t in txs if t.get("type") in ("INTEREST_ON_FREE_CASH", "LENDING_INTEREST"))
     fees = sum(t["amount"] for t in txs if t.get("type") == "FEE")
     return {
@@ -259,7 +272,7 @@ def get_income():
         "dividends_by_holding": sorted(by_ticker.items(), key=lambda x: -x[1]),
         "recent_dividends": [{"name": (d.get("instrument") or {}).get("name"), "amount": d.get("amount"),
                               "paid": d.get("paidOn")} for d in divs[:8]],
-        "deposits": deposits, "withdrawals": abs(withdrawals), "interest": interest, "fees": abs(fees),
+        "deposits": deposits, "withdrawals": withdrawals, "interest": interest, "fees": abs(fees),
         "first_deposit": min((t["dateTime"] for t in txs if t.get("type") == "DEPOSIT"), default=None),
         "complete": len(divs) < 50 * 20 and len(txs) < 50 * 20,
     }

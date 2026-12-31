@@ -72,14 +72,10 @@ def send(title, message, priority=3, tags=None, click=None):
 
 
 def quote(sym):
-    """(day change %, last price, session id). previous_close changes once per trading session,
+    """(day change %, last price, session id). The previous official close changes once per trading session,
     so it identifies the session and stops the same fall being alerted twice."""
-    try:
-        fi = yf.Ticker(sym).fast_info
-        last, prev = fi["last_price"], fi["previous_close"]
-        return ((last / prev - 1) * 100, last, round(prev, 4)) if last and prev else None
-    except Exception:
-        return None
+    q = portfolio.day_quote(sym)
+    return q and (q[0], q[1], round(q[2], 4))
 
 
 def days_until(s):

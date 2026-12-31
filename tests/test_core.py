@@ -17,6 +17,21 @@ def test_pie_split_adds_up():
     assert all(s["amount"] >= discover.MIN_SLICE for s in out), out
 
 
+def test_day_change_uses_the_official_close():
+    """A 10% fall after hours, still down at the open, must show and alert as a 10% fall."""
+    import portfolio
+    from types import SimpleNamespace
+    fi = {"last_price": 90.0, "previous_close": 90.5, "regular_market_previous_close": 100.0}
+    real = portfolio.yf
+    try:
+        portfolio.yf = SimpleNamespace(Ticker=lambda s: SimpleNamespace(fast_info=fi))
+        assert round(portfolio._day_change_fetch("XYZ"), 6) == -10 and [round(x, 6) for x in notify.quote("XYZ")] == [-10, 90, 100]
+        fi["regular_market_previous_close"] = float("nan")
+        assert portfolio._day_change_fetch("XYZ") is None and notify.quote("XYZ") is None
+    finally:
+        portfolio.yf = real
+
+
 def test_watchlist_alert_for_a_stock_you_dont_own():
     sent = []
     notify.send = lambda title, msg, **kw: sent.append(title)
@@ -189,9 +204,9 @@ def test_monthly_scan_runs_once_and_resumes():
 
 
 def test_only_should_i_buy_is_on_opus():
-    import ai, daily, deep, discover, review
+    import ai, chat, daily, deep, discover, review
     assert {deep.RESEARCH_MODEL, deep.BROKER_MODEL} == {"opus"}
-    assert {ai.MODEL, daily.MODEL, discover.FULL_MODEL, review.MODEL} == {"sonnet"}
+    assert {ai.MODEL, chat.MODEL, daily.MODEL, discover.FULL_MODEL, review.MODEL} == {"sonnet"}
     base = {"amount": 1000, "currency": "AUD", "horizon": "long", "drop": 30}
     assert deep._key("X", base) != deep._key("X", {**base, "research_model": "sonnet"})   # an older Sonnet answer isn't reused
 
@@ -221,6 +236,62 @@ def test_agents_get_no_price_targets_and_no_screen_verdict():
         assert "underpriced" not in pts and "look_price" not in pts and "fair_" not in pts   # leads only, no verdict
     finally:
         p.unlink()
+
+
+def _ledger():
+    t = lambda day, side, shares, amount, profit=None: {"date": day, "utc_day": day, "symbol": "XYZ", "name": "Xyz", "side": side, "shares": shares,
+                                                        "price": 1, "currency": "USD", "amount": amount, "fees": 1, "profit": profit, "auto": False}
+    return {"trades": [t("2026-01-10", "BUY", 10, 1500), t("2026-02-05", "BUY", 10, 1800), t("2026-02-20", "SELL", 5, 1000, 150)],
+            "cash": [{"date": "2026-01-09", "type": "DEPOSIT", "amount": 3000}, {"date": "2026-02-01", "type": "TRANSFER", "amount": 1000},
+                     {"date": "2026-02-02", "type": "FEE", "amount": -7}, {"date": "2026-02-25", "type": "WITHDRAW", "amount": -200}],
+            "dividends": [{"date": "2026-02-15", "symbol": "XYZ", "amount": 4}]}
+
+
+def test_history_sums():
+    import ledger
+    led = _ledger()
+    allt, feb = ledger.totals(led), ledger.by_period(led, 7)["2026-02"]
+    assert (allt["money_put_in"], allt["money_taken_out"], allt["net_money_put_in"]) == (4000, 200, 3800)   # a transfer in is your money
+    assert (allt["shares_bought_for"], allt["bought_minus_sold"]) == (3300, 2300)
+    assert (feb["shares_bought_for"], feb["money_put_in"], feb["account_fees"], feb["profit_on_sales"], feb["dividends"]) == (1800, 1000, 7, 150, 4)
+    stock = ledger.by_stock(led, {"positions": [{"symbol": "XYZ", "value": 2500}]})[0]
+    assert stock["total_gain"] == 2500 + 1000 - 3300 + 4
+    assert "money_put_in" not in ledger.totals(led, symbol="XYZ") and ledger.totals(led, symbol="ABC")["buy_trades"] == 0
+
+
+def test_holding_gain_over_a_period():
+    import ledger
+    px = {"2026-01-30": 110.0, "2026-02-27": 130.0}
+    closes = lambda s, start: ({"2026-01-30": 1.5, "2026-02-27": 1.6}, "AUD") if "=X" in s else (px, "USD")
+    out = ledger.performance(_ledger(), {"currency": "AUD", "positions": []}, "2026-02-01", "2026-02-28", closes)
+    h = out["holdings"][0]
+    assert (h["value_at_start"], h["value_at_end"]) == (10 * 110 * 1.5, 15 * 130 * 1.6)
+    assert h["gain"] == 3120 - 1650 - 1800 + 1000 + 4 == out["all_holdings"]["gain"]
+    gone = ledger.performance(_ledger(), {"currency": "AUD", "positions": []}, "2026-02-01", "2026-02-28", lambda s, start: ({}, None))
+    assert gone["no_price_data_so_left_out"] == ["XYZ"] and not gone["holdings"]   # said, not guessed
+
+
+def test_chat_looks_things_up_then_answers():
+    import ai, chat, ledger
+    pf = {"currency": "AUD", "day_pl": 1.0, "pending_orders": [], "positions": [],
+          "account": {"id": 99887766, "totalValue": 4000.0, "cash": {}, "investments": {}}}
+    prompts, none = [], {"columns": [], "rows": []}
+    q = {"tool": "totals", "symbol": "XYZ", "start": "2026-02-01", "end": "2026-02-28"}
+    replies = [{"lookups": [q], "answer": "", "table": none, "web_sources": []},
+               {"lookups": [], "answer": "You bought **A$1,800.00**.", "table": none, "web_sources": []}]
+    saved = ai._claude, ledger.load
+    try:
+        ledger.load = _ledger
+        ai._claude = lambda prompt, *a, **k: (prompts.append(prompt), replies.pop(0))[1]
+        out = chat.ask("How much XYZ did I buy in February?", [], "", pf)
+    finally:
+        ai._claude, ledger.load = saved
+    assert out["answer"].startswith("You bought") and out["table"] is None and out["sources"] == ["Trading 212"]
+    assert '"shares_bought_for":1800' in prompts[1].split("Lookup results:")[1]
+    assert chat.lookup({"tool": "sum", "numbers": [10, 5.5, -3]}, _ledger(), pf) == {"sum": 12.5}
+    assert chat.lookup({"tool": "percent", "numbers": [5, 20]}, _ledger(), pf) == {"percent": 25.0}
+    assert "99887766" not in prompts[0]                                    # the account number never leaves
+    assert "error" in chat.lookup({**q, "symbol": "../x"}, _ledger(), pf) and "error" in chat.lookup({**q, "start": "soon"}, _ledger(), pf)
 
 
 if __name__ == "__main__":
