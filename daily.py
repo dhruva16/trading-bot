@@ -9,8 +9,9 @@ Which holdings, and how often:
   - single stocks worth DAILY_MIN or more (account currency): every day
   - ETFs and smaller holdings: once a week
   - SKIP: never
-A daily holding with a small price move and no new headlines since its last check gets a "no change" entry
-without calling Claude. When the judge says Trim or Sell (and didn't before), it sends a phone alert.
+A daily holding with a small price move and no major news since its last full check gets a "no change" entry without
+calling Claude, for up to 6 days. The hourly filter in notify.py decides what's major; if it finds something later that
+day, the next hourly try does the full check. When the judge says Trim or Sell (and didn't before), it sends a phone alert.
 """
 import json
 import sys
@@ -30,7 +31,7 @@ MODEL = "sonnet"
 DAILY_MIN = 400
 START_HOUR = 7  # the day's checks start at 7 AM local time
 SKIP = {"RHM.DE"}
-QUIET_MOVE_PCT = 2
+QUIET_MOVE_PCT = 3
 WEEKLY_DAYS = 6.5
 KEEP = 120  # entries kept per holding
 DIR = ai.CACHE_DIR / "daily"
@@ -159,9 +160,10 @@ def _price(stock):
 def check(row, pf, frequency, force=False):
     sym, name = row["symbol"], row["name"]
     hist = history(sym)
-    if hist and not force and hist[0]["date"][:10] == date.today().isoformat():
-        return f"{sym}: already checked today"
     last = next((e for e in hist if not e.get("quiet")), None)
+    major = bool(last) and _after(_major_news().get(sym), datetime.fromisoformat(last["date"]))
+    if hist and not force and hist[0]["date"][:10] == date.today().isoformat() and not (hist[0].get("quiet") and major):
+        return f"{sym}: already checked today"
     if last and not force and frequency == "weekly" and _age_days(last["date"]) < WEEKLY_DAYS:
         return f"{sym}: weekly, not due"
     stock = deep._no_price_targets(get_stock(sym))   # analyst price targets left out on purpose
@@ -170,11 +172,9 @@ def check(row, pf, frequency, force=False):
 
     if last and not force and frequency == "daily" and _age_days(last["date"]) < 6 and price and last.get("price"):
         moved = abs(price / last["price"] - 1) * 100
-        since = datetime.fromisoformat(last["date"])
-        fresh = [n for n in stock.get("news") or [] if _after(n.get("published"), since)]
-        if moved < QUIET_MOVE_PCT and not fresh:
+        if moved < QUIET_MOVE_PCT and not major:
             _save(sym, {"date": now, "price": price, "quiet": True, "frequency": frequency, "verdict": last["verdict"],
-                        "thesis": last.get("thesis"), "headline": f"No change: price {moved:.1f}% from the last check, no new headlines."})
+                        "thesis": last.get("thesis"), "headline": f"No change: price {moved:.1f}% from the last full check, no major news."})
             return f"{sym}: quiet day"
 
     usage = []
@@ -213,6 +213,11 @@ def check(row, pf, frequency, force=False):
         notify.send(f"Daily check: {verdict['verdict'].upper()} {sym}", f"{verdict['headline']} Open the dashboard and "
                     f"review it before doing anything.", priority=4, tags=["rotating_light"])
     return f"{sym}: {verdict['verdict']} ({verdict['thesis']}), US${entry['usage']['cost_usd']}"
+
+
+def _major_news():
+    """{symbol: when its newest major story was published}, as picked by the hourly filter in notify.py."""
+    return json.loads(notify.STATE.read_text()).get("major", {}) if notify.STATE.exists() else {}
 
 
 def _after(published, since):

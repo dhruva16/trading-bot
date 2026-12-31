@@ -66,6 +66,17 @@ Models: every agent runs on Opus.
 Change them in `.env` with `DEEP_RESEARCH_MODEL=` and `DEEP_BROKER_MODEL=` (`haiku`, `sonnet` or
 `opus`). All-Opus uses about 2x as much of the plan as Sonnet researchers with Opus brokers.
 
+## Ask about your account
+
+**Ask** in the top bar opens a chat about your Trading 212 history: what you put in, bought, sold and earned over any period, how
+a holding or a stock's price did, and what the dashboard's saved calls say. On a stock page, "this stock" works too.
+
+- `ledger.py` reads every trade, deposit, fee and dividend (read-only) and does all the sums in code.
+- `chat.py` lets Claude (Sonnet) ask for the figures it needs, up to 3 times, then write the answer. It can search the web for why a
+  price moved. It can't trade, and it gives no buy or sell call of its own.
+- An answer takes about 5 to 45 seconds. Your account figures go to Claude with each question; the account number doesn't. The
+  conversation is kept in your browser until you press Clear.
+
 ## Trading 212 portfolio
 
 "My portfolio" (top of the page) reads your Trading 212 Invest account through its official
@@ -121,7 +132,7 @@ Every morning from 7 AM (`~/Library/LaunchAgents/com.stockdashboard.daily.plist`
 **If the Mac is off or asleep at 7:** the job tries every hour (and right after you log in). Each try checks only the holdings not yet checked that day, so a missed or half-finished run (for example after hitting the Claude usage limit) catches up at the next hourly try, and a finished day costs nothing.
 
 - **Which holdings:** single stocks worth A$400 or more daily. ETFs and smaller holdings weekly. Rheinmetall never (`SKIP` in `daily.py`).
-- **Quiet days:** a daily stock that moved less than 2% and has no new headlines gets a "no change" entry without calling Claude.
+- **Quiet days:** a daily stock that moved less than 3% and has had no major news since its last full check gets a "no change" entry without calling Claude, for up to 6 days. The hourly phone-alert filter decides what counts as major. If it finds something later that day, the next hourly try does the full check.
 - **Alerts:** when the judge newly says Trim or Sell (or moves from Trim to Sell), your phone gets an alert.
 - **Where it shows:** the "Daily check" column on the portfolio page, and a card with the news, both cases and the history on each stock's page.
 - **Cost:** about US$0.40 per full check, roughly US$1-2 a day at API prices, counted against your Claude plan. A usage-limit error stops the run cleanly.
