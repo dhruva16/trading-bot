@@ -321,6 +321,20 @@ def test_history_sums():
     assert "money_put_in" not in ledger.totals(led, symbol="XYZ") and ledger.totals(led, symbol="ABC")["buy_trades"] == 0
 
 
+def test_value_history():
+    import ledger
+    led = _ledger()
+    for x in led["cash"] + led["dividends"]:
+        x["utc_day"] = x["date"]
+    closes = lambda s, start: ({"2026-01-09": 1.5}, "AUD") if "=X" in s else ({"2026-01-12": 100.0, "2026-02-26": 120.0}, "USD")
+    out = ledger.value_history(led, {"currency": "AUD", "positions": []}, closes)
+    pts = {p["t"]: p for p in out["points"]}
+    assert (pts["2026-01-09"]["value"], pts["2026-01-09"]["put_in"]) == (3000, 3000) and "2026-01-10" not in pts   # weekends are skipped
+    assert pts["2026-01-13"]["value"] == 3000 - 1500 + 10 * 100 * 1.5   # the last close carries over a day without one
+    assert (pts["2026-02-26"]["value"], pts["2026-02-26"]["put_in"]) == (4000 - 200 - 7 + 4 - 3300 + 1000 + 15 * 120 * 1.5, 3800)
+    assert ledger.value_history(led, {"currency": "AUD", "positions": []}, lambda s, start: ({}, None))["left_out"] == ["XYZ"]
+
+
 def test_holding_gain_over_a_period():
     import ledger
     px = {"2026-01-30": 110.0, "2026-02-27": 130.0}

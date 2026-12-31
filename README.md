@@ -59,7 +59,7 @@ a bet you already have, and its share of your portfolio afterwards. Untick the b
 judge the stock on its own.
 
 It takes about 3-6 minutes and is saved for 24 hours per stock, set of answers and portfolio mix. Each verdict is
-saved with the price on the day, and the home screen shows how past calls have done. The bottom of
+saved with the price on the day, and the Past calls page shows how they have done. The bottom of
 each result shows how much usage it took.
 
 Models: every agent runs on Opus.
@@ -68,7 +68,7 @@ Change them in `.env` with `DEEP_RESEARCH_MODEL=` and `DEEP_BROKER_MODEL=` (`hai
 
 ## S&P 500 page
 
-**S&P 500** in the top bar lists every stock in the index with its price, fair value, phone-alert price, rating and score (`screen.py`).
+**S&P 500** in the side menu lists every stock in the index with its price, fair value, phone-alert price, rating and score (`screen.py`).
 Hover or tap the question mark for the reasons. AI-reviewed stocks show a checked range and have a phone alert; for the rest, `~` marks
 the formula's rough estimate and there is no alert. The Ask chat can use the same data.
 
@@ -85,7 +85,7 @@ a holding or a stock's price did, and what the dashboard's saved calls say. On a
 
 ## Trading 212 portfolio
 
-"My portfolio" (top of the page) reads your Trading 212 Invest account through its official
+The Portfolio page (it opens first) reads your Trading 212 Invest account through its official
 Public API. It is **read-only**: the dashboard only ever sends GET requests.
 
 1. In Trading 212: Settings > API (Beta) > Generate API key. Give it the read permissions
@@ -94,7 +94,7 @@ Public API. It is **read-only**: the dashboard only ever sends GET requests.
    between networks; the read-only permissions are what keep it safe.
 2. Put the key and secret in `.env` as `T212_API_KEY=` and `T212_API_SECRET=`, then restart.
 
-The page shows your value, gains and losses (in your account currency, including currency moves),
+The page shows your value over time against the money you put in (`/api/portfolio/history`, worked out in `ledger.py` from your orders and daily closes), what moved it today, gains and losses (in your account currency, including currency moves),
 a check-up (concentration, ETF vs single stocks, duplicate funds), "what you really own" (your ETFs'
 top holdings added to your direct shares), deposits, dividends and real return, and alerts:
 moves well beyond the market, earnings within 2 weeks, analyst up/downgrades and big target
@@ -147,13 +147,13 @@ Every morning from 7 AM (`~/Library/LaunchAgents/com.stockdashboard.daily.plist`
 
 ## New stocks (find stocks, build a pie)
 
-The **New stocks** page in the top bar looks for stocks outside what you already own.
+The **New stocks** page looks for stocks outside what you already own.
 
 - **Industries:** 17 industries, each with a bar showing how closely it has moved with your portfolio. The bar is for you only: the agents never see it or your holdings, and judge each stock on its own. This is the correlation of weekly returns over 2 years, measured against an ETF for that industry. Hover a row to see how far the industry typically moved when your portfolio fell 10%. It's approximate. Industries under 50% are ticked by default.
 - **Find stocks** runs three steps:
   1. Code scores every S&P 1500 stock (S&P 500, MidCap 400 and SmallCap 600) in the ticked industries: companies worth US$2B+ with 4+ analysts that Trading 212 offers. Scores are 25% analyst rating, 15% upside to target, 25% quality, 20% valuation and 15% size (a gentle tilt towards established companies).
   2. Haiku notes the top ~25 and picks 6–8 finalists.
-  3. Each finalist gets the full **Should I buy?** analysis (2 bulls, 2 bears, a neutral analyst, a debate, a fact-check and 3 brokers), with everything on Sonnet and without your portfolio. Two run at a time, so a run takes about 10–15 minutes and roughly US$10–15 of your Claude plan. An analysis saved in the last 24 hours is reused. Each one also lands in the track record on the home page, and "Full analysis" opens it.
+  3. Each finalist gets the full **Should I buy?** analysis (2 bulls, 2 bears, a neutral analyst, a debate, a fact-check and 3 brokers), with everything on Sonnet and without your portfolio. Two run at a time, so a run takes about 10–15 minutes and roughly US$10–15 of your Claude plan. An analysis saved in the last 24 hours is reused. Each one also lands on the Past calls page, and "Full analysis" opens it.
 - **Build a pie** (or **Split into a pie** after Find stocks) then gives the finalists with a unanimous 3–0 Buy ("Buy" or "Buy gradually" from all three brokers) to three Opus brokers (Value, Growth, Risk). They compare them side by side, may leave one out, and each propose a split for your amount. The page shows the consensus: picks at least two brokers chose, with their percentages averaged and no slice under A$150. If no finalist gets a 3–0 Buy there is no pie; if only one does, it gets 100%. The page also shows before and after figures: your tech and AI share, your largest holding, and how much the pie moves with your portfolio.
 - **Include ETFs** adds the industry ETFs plus broad ones (VXUS, VEA, RSP, SCHD, IJR).
 - **Placing it:** the app never places orders. You build the pie in Trading 212 yourself.

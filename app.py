@@ -94,6 +94,7 @@ import chat  # noqa: E402
 import daily  # noqa: E402
 import deep  # noqa: E402
 import screen  # noqa: E402
+import ledger  # noqa: E402
 import portfolio as t212  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
@@ -209,6 +210,11 @@ async def portfolio_view():
 @app.get("/api/portfolio/income")
 async def portfolio_income():
     return await run_in_threadpool(_t212, lambda: _cached(("t212-income",), 3600, t212.get_income))
+
+
+@app.get("/api/portfolio/history")
+async def portfolio_history():
+    return await run_in_threadpool(_t212, lambda: _cached(("t212-history",), 3600, lambda: ledger.value_history(ledger.load(), t212.get_portfolio())))
 
 
 class ChatTurn(BaseModel):

@@ -18,6 +18,10 @@ def _when(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def _utc_day(s):
+    return _when(s).astimezone(timezone.utc).date().isoformat()   # matches the US trading day
+
+
 def _day(s):
     return _when(s).astimezone().date().isoformat()   # this Mac's calendar day
 
@@ -35,14 +39,14 @@ def load():
         if not f or f.get("type") != "TRADE":
             continue
         w = f["walletImpact"]
-        trades.append({"date": _day(f["filledAt"]), "utc_day": _when(f["filledAt"]).astimezone(timezone.utc).date().isoformat(),
+        trades.append({"date": _day(f["filledAt"]), "utc_day": _utc_day(f["filledAt"]),
                        "symbol": sym(od["instrument"]), "name": od["instrument"]["name"], "side": od["side"],
                        "shares": abs(f["quantity"]), "price": f["price"], "currency": od["instrument"]["currency"],
                        "amount": abs(w["netValue"]), "fees": -sum(t.get("quantity") or 0 for t in w.get("taxes") or []),
                        "profit": w.get("realisedProfitLoss"), "auto": od.get("initiatedFrom") == "AUTOINVEST"})
     return {"trades": sorted(trades, key=lambda t: t["date"]),
-            "cash": sorted(({"date": _day(t["dateTime"]), "type": t["type"], "amount": t["amount"]} for t in txs), key=lambda t: t["date"]),
-            "dividends": sorted(({"date": _day(d["paidOn"]), "symbol": sym(d["instrument"]), "amount": d["amount"]} for d in divs),
+            "cash": sorted(({"date": _day(t["dateTime"]), "utc_day": _utc_day(t["dateTime"]), "type": t["type"], "amount": t["amount"]} for t in txs), key=lambda t: t["date"]),
+            "dividends": sorted(({"date": _day(d["paidOn"]), "utc_day": _utc_day(d["paidOn"]), "symbol": sym(d["instrument"]), "amount": d["amount"]} for d in divs),
                                 key=lambda d: d["date"])}
 
 
@@ -177,3 +181,43 @@ def performance(led, pf, start, end, closes=_closes):
     return {"value_at_start_is_at_close_of": _before(start), "value_at_end_is": "now" if today else f"at close of {end}", "currency": acct, "holdings": [rnd(r) for r in sorted(rows, key=lambda r: -r["gain"])],
             "all_holdings": rnd(tot), "no_price_data_so_left_out": missing,
             "note": "gain_pct = gain / (value at start + bought). Includes currency moves. Past values use daily closing prices, so they are close estimates. Shares only: cash in the account is not included."}
+
+
+def value_history(led, pf, closes=_closes):
+    """Account value and money put in at the close of every weekday since the first deposit: shares at that day's price plus cash."""
+    acct, trades = pf["currency"], led["trades"]
+    start = min((x["utc_day"] for k in ("cash", "trades") for x in led[k]), default=None)
+    if not start or not trades:
+        return {"points": [], "left_out": []}
+    syms, first = sorted({t["symbol"] for t in trades}), _before(start, 10)
+    with ThreadPoolExecutor(6) as ex:
+        prices = dict(zip(syms, ex.map(lambda s: closes(s, first), syms)))
+    fx = {c: closes(f"{c}{acct}=X", first)[0] for c in {cur for _, cur in prices.values() if cur} if c != acct}
+    left_out = [s for s in syms if not prices[s][0] or (prices[s][1] != acct and not fx.get(prices[s][1]))]
+    # everything that changed the share counts, the cash or the money put in, by day
+    events = {}
+    for t in trades:
+        buy = t["side"] == "BUY"
+        events.setdefault(t["utc_day"], []).append((t["symbol"], t["shares"] if buy else -t["shares"], -t["amount"] if buy else t["amount"], 0))
+    for c in led["cash"]:
+        paid, taken = t212.money_in([c])
+        events.setdefault(c["utc_day"], []).append((None, 0, c["amount"], paid - taken))
+    for d in led["dividends"]:
+        events.setdefault(d["utc_day"], []).append((None, 0, d["amount"], 0))
+    held, last, cash, put_in, points = dict.fromkeys(syms, 0), {}, 0, 0, []
+    day, end = date.fromisoformat(first), date.today()
+    while day < end:   # today is added live by the page
+        d = day.isoformat()
+        for s, n, money, paid in events.get(d, []):
+            cash, put_in = cash + money, put_in + paid
+            if s:
+                held[s] += n
+        for k, px in [*((s, prices[s][0]) for s in syms), *((c + "=X", fx[c]) for c in fx)]:
+            if d in px:
+                last[k] = px[d]   # carried forward over holidays
+        if d >= start and day.weekday() < 5:
+            worth = sum(n * last.get(s, 0) * (1 if prices[s][1] == acct else last.get(f"{prices[s][1]}=X", 0))
+                        for s, n in held.items() if n > 1e-6 and s not in left_out)
+            points.append({"t": d, "value": round(worth + cash, 2), "put_in": round(put_in, 2)})
+        day += timedelta(days=1)
+    return {"points": points, "left_out": left_out}
